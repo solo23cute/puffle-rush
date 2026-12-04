@@ -4,11 +4,13 @@ import com.example.domain.Camera3D
 import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
 import com.example.domain.RunnerLanes
+import com.example.domain.RunnerMovement
 import com.example.domain.Terrain3D
 import com.example.domain.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
@@ -118,4 +120,19 @@ class Runner3DTest {
         assertEquals(0, RunnerLanes.freeLane(listOf(-1, 1)))
         assertEquals(-1, RunnerLanes.freeLane(listOf(0)))
     }
+
+    @Test
+    fun continuousMovementClampsToBounds() {
+        assertEquals(-2.2f, RunnerMovement.clampX(-5f), 0.0001f)
+        assertEquals(2.2f, RunnerMovement.clampX(5f), 0.0001f)
+        assertEquals(0.7f, RunnerMovement.clampX(0.7f), 0.0001f)
+    }
+
+    @Test
+    fun collisionDistanceCheckUsesRealPosition() {
+        assertTrue(RunnerMovement.withinRange(0f, 0.5f, 0.8f))
+        assertFalse(RunnerMovement.withinRange(0f, 2.0f, 0.8f))
+        assertEquals(1.2f, RunnerMovement.horizontalDistance(-0.4f, 0.8f), 0.0001f)
+    }
+
 }

@@ -73,6 +73,7 @@ import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
 import com.example.domain.RunRewards
 import com.example.domain.RunnerLanes
+import com.example.domain.RunnerMovement
 import com.example.domain.StatEffects
 import com.example.domain.Terrain3D
 import com.example.domain.Vec3
@@ -486,7 +487,7 @@ fun Rollo3DRunScreen(
         playerX += playerVX * dt
         playerVX *= 0.86f
         if (playerX <= -2.2f || playerX >= 2.2f) playerVX = 0f
-        playerX = playerX.coerceIn(-2.2f, 2.2f)
+        playerX = RunnerMovement.clampX(playerX)
 
         val prevY = playerY
         var support = 0f
@@ -746,7 +747,7 @@ fun Rollo3DRunScreen(
                                 if (abs(dx) > 16f && abs(dx) > abs(dy) * 1.15f) {
                                     dragged = true
                                     val worldDelta = delta.x * 0.013f
-                                    playerX = (playerX + worldDelta).coerceIn(-2.2f, 2.2f)
+                                    playerX = RunnerMovement.clampX(playerX + worldDelta)
                                     playerVX = (worldDelta * 48f).coerceIn(-9f, 9f)
                                     tilt = (worldDelta * -1.4f).coerceIn(-7f, 7f)
                                 }

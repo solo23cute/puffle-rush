@@ -88,3 +88,19 @@ enum class Obstacle3D(val damage: Int, val height: Float, val radius: Float) {
         fun roll(): Obstacle3D = entries.random()
     }
 }
+
+
+/** Continuous left/right movement helpers for the 3D run. */
+object RunnerMovement {
+    const val MIN_X = -2.2f
+    const val MAX_X = 2.2f
+
+    fun clampX(x: Float): Float = x.coerceIn(MIN_X, MAX_X)
+
+    /** True when the player is close enough horizontally to interact with an object. */
+    fun withinRange(playerX: Float, objectX: Float, radius: Float): Boolean =
+        kotlin.math.abs(playerX - objectX) < radius
+
+    fun horizontalDistance(playerX: Float, objectX: Float): Float =
+        kotlin.math.abs(playerX - objectX)
+}
