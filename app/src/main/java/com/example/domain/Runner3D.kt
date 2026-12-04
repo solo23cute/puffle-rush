@@ -55,6 +55,17 @@ object Projection3D {
     }
 }
 
+/** The rolling 3D ground the Puffle rolls down: a few long sine waves, bounded and gentle. */
+object Terrain3D {
+    fun height(worldZ: Float): Float =
+        sin(worldZ * 0.055f) * 1.15f +
+            sin(worldZ * 0.021f + 1.3f) * 1.75f +
+            sin(worldZ * 0.11f + 0.7f) * 0.22f
+
+    /** Rise per metre at a world position, used for downhill speed and camera tilt. */
+    fun slopeAt(worldZ: Float): Float = height(worldZ + 0.5f) - height(worldZ - 0.5f)
+}
+
 object RunnerLanes {
     const val SPACING = 1.1f
     val lanes = listOf(-1, 0, 1)

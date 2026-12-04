@@ -65,6 +65,7 @@ import com.example.domain.Projection3D
 import com.example.domain.RunRewards
 import com.example.domain.RunnerLanes
 import com.example.domain.StatEffects
+import com.example.domain.Terrain3D
 import com.example.domain.Vec3
 import com.example.ui.components.GamePanel
 import com.example.ui.components.GamePrimaryButton
@@ -161,6 +162,7 @@ fun Rollo3DRunScreen(
     var puff by remember(runKey) { mutableFloatStateOf(0f) }
     var status by remember(runKey) { mutableStateOf("") }
     var statusTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var terrainSlope by remember(runKey) { mutableFloatStateOf(0f) }
     var paused by remember(runKey) { mutableStateOf(false) }
     var finished by remember(runKey) { mutableStateOf(false) }
     var banked by remember(runKey) { mutableStateOf(false) }
@@ -239,8 +241,11 @@ fun Rollo3DRunScreen(
     fun step(dt: Float) {
         if (finished || paused) return
 
+        terrainSlope = Terrain3D.slopeAt(distance)
+        val downhill = (-terrainSlope).coerceIn(-0.32f, 0.32f) * 0.22f
         speed = (BASE_SPEED_3D + (distance / 240f).coerceAtMost(6.8f)) *
             (if (speedTimer > 0f) 1.45f else 1f) *
+            (1f + downhill) *
             StatEffects.speedMultiplier(petStats)
         distance += speed * dt
 
@@ -417,9 +422,14 @@ fun Rollo3DRunScreen(
             drawHills(h * 0.34f, h * 0.030f, hillTop.copy(alpha = 0.55f), 0.35f)
             drawHills(h * 0.375f, h * 0.024f, hillBottom.copy(alpha = 0.85f), 0.7f)
 
+            val groundHere = Terrain3D.height(distance)
             val camera = Camera3D(
-                position = Vec3(playerX * 0.32f, 1.8f + playerY * 0.18f, -4.2f),
-                pitch = 0.17f,
+                position = Vec3(
+                    playerX * 0.32f,
+                    Terrain3D.height(distance - 4.2f) + 1.8f + playerY * 0.18f,
+                    -4.2f
+                ),
+                pitch = (0.17f - terrainSlope * 0.45f).coerceIn(0.05f, 0.32f),
                 fovY = (62f * PI / 180f).toFloat()
             )
 
@@ -468,16 +478,19 @@ fun Rollo3DRunScreen(
                 top: Color,
                 side: Color,
                 front: Color,
+                baseY: Float = 0f,
                 into: MutableList<Face> = faces
             ) {
                 val x0 = cx - width / 2f
                 val x1 = cx + width / 2f
                 val z0 = z - depth / 2f
                 val z1 = z + depth / 2f
-                quad(Vec3(x0, 0f, z0), Vec3(x1, 0f, z0), Vec3(x1, height, z0), Vec3(x0, height, z0), front, into)
-                quad(Vec3(x0, height, z0), Vec3(x1, height, z0), Vec3(x1, height, z1), Vec3(x0, height, z1), top, into)
-                quad(Vec3(x1, 0f, z0), Vec3(x1, 0f, z1), Vec3(x1, height, z1), Vec3(x1, height, z0), side, into)
-                quad(Vec3(x0, 0f, z0), Vec3(x0, 0f, z1), Vec3(x0, height, z1), Vec3(x0, height, z0), side, into)
+                val y0 = baseY
+                val y1 = baseY + height
+                quad(Vec3(x0, y0, z0), Vec3(x1, y0, z0), Vec3(x1, y1, z0), Vec3(x0, y1, z0), front, into)
+                quad(Vec3(x0, y1, z0), Vec3(x1, y1, z0), Vec3(x1, y1, z1), Vec3(x0, y1, z1), top, into)
+                quad(Vec3(x1, y0, z0), Vec3(x1, y0, z1), Vec3(x1, y1, z1), Vec3(x1, y1, z0), side, into)
+                quad(Vec3(x0, y0, z0), Vec3(x0, y0, z1), Vec3(x0, y1, z1), Vec3(x0, y1, z0), side, into)
             }
 
             // Road, lanes and grass verge
@@ -489,34 +502,38 @@ fun Rollo3DRunScreen(
                 val far = near + segment
                 val parity = (((distance / segment).toInt() + i) % 2) == 0
                 val pathColor = if (parity) Color(0xFFD8C08A) else Color(0xFFCEB57E)
+                val nearY = Terrain3D.height(distance + near)
+                val farY = Terrain3D.height(distance + far)
                 quad(
-                    Vec3(-ROAD_HALF_WIDTH, 0f, near),
-                    Vec3(ROAD_HALF_WIDTH, 0f, near),
-                    Vec3(ROAD_HALF_WIDTH, 0f, far),
-                    Vec3(-ROAD_HALF_WIDTH, 0f, far),
+                    Vec3(-ROAD_HALF_WIDTH, nearY, near),
+                    Vec3(ROAD_HALF_WIDTH, nearY, near),
+                    Vec3(ROAD_HALF_WIDTH, farY, far),
+                    Vec3(-ROAD_HALF_WIDTH, farY, far),
                     pathColor
                 )
                 quad(
-                    Vec3(-18f, 0f, near),
-                    Vec3(-ROAD_HALF_WIDTH, 0f, near),
-                    Vec3(-ROAD_HALF_WIDTH, 0f, far),
-                    Vec3(-18f, 0f, far),
+                    Vec3(-18f, nearY, near),
+                    Vec3(-ROAD_HALF_WIDTH, nearY, near),
+                    Vec3(-ROAD_HALF_WIDTH, farY, far),
+                    Vec3(-18f, farY, far),
                     if (parity) grassDark else grassLight
                 )
                 quad(
-                    Vec3(ROAD_HALF_WIDTH, 0f, near),
-                    Vec3(18f, 0f, near),
-                    Vec3(18f, 0f, far),
-                    Vec3(ROAD_HALF_WIDTH, 0f, far),
+                    Vec3(ROAD_HALF_WIDTH, nearY, near),
+                    Vec3(18f, nearY, near),
+                    Vec3(18f, farY, far),
+                    Vec3(ROAD_HALF_WIDTH, farY, far),
                     if (parity) grassDark else grassLight
                 )
                 if (i % 2 == 0) {
                     for (laneLine in listOf(-RunnerLanes.SPACING / 2f, RunnerLanes.SPACING / 2f)) {
+                        val dashNearY = Terrain3D.height(distance + near) + 0.01f
+                        val dashFarY = Terrain3D.height(distance + near + 1.2f) + 0.01f
                         quad(
-                            Vec3(laneLine - 0.035f, 0.01f, near),
-                            Vec3(laneLine + 0.035f, 0.01f, near),
-                            Vec3(laneLine + 0.035f, 0.01f, near + 1.2f),
-                            Vec3(laneLine - 0.035f, 0.01f, near + 1.2f),
+                            Vec3(laneLine - 0.035f, dashNearY, near),
+                            Vec3(laneLine + 0.035f, dashNearY, near),
+                            Vec3(laneLine + 0.035f, dashFarY, near + 1.2f),
+                            Vec3(laneLine - 0.035f, dashFarY, near + 1.2f),
                             Color(0xFFFFF7DD).copy(alpha = 0.7f)
                         )
                     }
@@ -529,15 +546,16 @@ fun Rollo3DRunScreen(
                 val z = cell.worldZ - distance
                 if (z < -0.8f || z > 70f) return@forEach
                 val cx = RunnerLanes.x(cell.lane)
+                val baseY = Terrain3D.height(cell.worldZ)
                 when (cell.kind) {
-                    CellKind.ROCK -> addBox(cx, z, 0.75f, 0.55f, 0.7f, Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF7C8A9C), objectFaces)
-                    CellKind.LOG -> addBox(cx, z, 1.55f, 0.52f, 0.55f, Color(0xFFC08552), Color(0xFF8B5E3C), Color(0xFF9C6B45), objectFaces)
+                    CellKind.ROCK -> addBox(cx, z, 0.75f, 0.55f, 0.7f, Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF7C8A9C), baseY, objectFaces)
+                    CellKind.LOG -> addBox(cx, z, 1.55f, 0.52f, 0.55f, Color(0xFFC08552), Color(0xFF8B5E3C), Color(0xFF9C6B45), baseY, objectFaces)
                     CellKind.SPIKE -> {
-                        val apex = Vec3(cx, 0.82f, z)
-                        val left = Vec3(cx - 0.35f, 0f, z - 0.35f)
-                        val right = Vec3(cx + 0.35f, 0f, z - 0.35f)
-                        val backRight = Vec3(cx + 0.35f, 0f, z + 0.35f)
-                        val backLeft = Vec3(cx - 0.35f, 0f, z + 0.35f)
+                        val apex = Vec3(cx, baseY + 0.82f, z)
+                        val left = Vec3(cx - 0.35f, baseY, z - 0.35f)
+                        val right = Vec3(cx + 0.35f, baseY, z - 0.35f)
+                        val backRight = Vec3(cx + 0.35f, baseY, z + 0.35f)
+                        val backLeft = Vec3(cx - 0.35f, baseY, z + 0.35f)
                         tri(left, right, apex, CoralPop, objectFaces)
                         tri(right, backRight, apex, Color(0xFFB3455A), objectFaces)
                         tri(backLeft, left, apex, Color(0xFFB3455A), objectFaces)
@@ -584,8 +602,9 @@ fun Rollo3DRunScreen(
                 val side = if (index % 2 == 0) -1f else 1f
                 val offset = ((index * 37) % 100) / 100f
                 val x = side * (2.9f + offset * 2.4f)
-                val base = project(x, 0f, z) ?: continue
-                val top = project(x, 3.1f, z) ?: continue
+                val treeBaseY = Terrain3D.height(distance + z)
+                val base = project(x, treeBaseY, z) ?: continue
+                val top = project(x, treeBaseY + 3.1f, z) ?: continue
                 val heightPx = base.y - top.y
                 if (heightPx < 3f) continue
                 val trunkWidth = (base.scale * 0.18f).coerceAtLeast(1f)
@@ -607,7 +626,7 @@ fun Rollo3DRunScreen(
                 if (z < -2f || z > 40f) continue
                 val side = if (index % 3 == 0) -1f else 1f
                 val x = side * (2.0f + ((index * 29) % 100) / 100f * 1.3f)
-                val p = project(x, 0.05f, z) ?: continue
+                val p = project(x, Terrain3D.height(distance + z) + 0.05f, z) ?: continue
                 val r = (p.scale * 0.06f).coerceIn(1f, 7f)
                 drawCircle(if (index % 2 == 0) Color(0xFFFDE68A) else Color(0xFFF9A8D4), r, Offset(p.x, p.y))
             }
@@ -619,7 +638,7 @@ fun Rollo3DRunScreen(
                 val z = cell.worldZ - distance
                 if (z < -0.8f || z > 70f) return@forEach
                 val x = RunnerLanes.x(cell.lane)
-                val p = project(x, cell.y, z) ?: return@forEach
+                val p = project(x, Terrain3D.height(cell.worldZ) + cell.y, z) ?: return@forEach
                 when (cell.kind) {
                     CellKind.COIN -> {
                         val spin = ((distance * 130f) + cell.worldZ * 40f) * (PI.toFloat() / 180f)
@@ -687,7 +706,7 @@ fun Rollo3DRunScreen(
 
             // Jump puff ring at the Puffle's feet
             if (puff > 0f) {
-                val foot = project(playerX, 0f, 0f)
+                val foot = project(playerX, groundHere, 0f)
                 if (foot != null) {
                     drawOval(
                         Color.White.copy(alpha = puff * 0.35f),
@@ -703,12 +722,12 @@ fun Rollo3DRunScreen(
 
             // The Puffle itself
             val bounce = if (playerY <= 0.01f) abs(sin(bounceClock * 7f)) * 0.05f else 0f
-            val center = project(playerX, playerY + 0.38f + bounce, 0f)
+            val center = project(playerX, groundHere + playerY + 0.38f + bounce, 0f)
             if (center != null) {
                 val r = (center.scale * 0.38f).coerceAtLeast(10f)
                 val c = Offset(center.x, center.y)
 
-                val ground = project(playerX, 0f, 0f)
+                val ground = project(playerX, groundHere, 0f)
                 if (ground != null) {
                     drawOval(
                         Color.Black.copy(alpha = 0.26f),

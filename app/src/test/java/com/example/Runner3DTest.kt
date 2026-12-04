@@ -4,12 +4,14 @@ import com.example.domain.Camera3D
 import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
 import com.example.domain.RunnerLanes
+import com.example.domain.Terrain3D
 import com.example.domain.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 
 class Runner3DTest {
 
@@ -78,6 +80,37 @@ class Runner3DTest {
         assertEquals(25, Obstacle3D.SPIKE.damage)
         assertEquals(40, Obstacle3D.BOULDER.damage)
         assertTrue(Obstacle3D.BOULDER.height > Obstacle3D.ROCK.height)
+    }
+
+    @Test
+    fun theGroundRollsInGentleContinuousHills() {
+        var previous = Terrain3D.height(-50f)
+        var maxStep = 0f
+        var z = -50f
+        while (z < 260f) {
+            val height = Terrain3D.height(z)
+            assertTrue("height $height at $z", height in -3.3f..3.3f)
+            maxStep = maxOf(maxStep, abs(height - previous))
+            previous = height
+            z += 0.5f
+        }
+        assertTrue("step $maxStep", maxStep < 0.25f)
+    }
+
+    @Test
+    fun slopesStayFairForGameplay() {
+        var z = -50
+        while (z < 400) {
+            assertTrue("slope at $z", abs(Terrain3D.slopeAt(z.toFloat())) < 0.25f)
+            z += 2
+        }
+    }
+
+    @Test
+    fun theTrackActuallyHasHills() {
+        val heights = (0..220).map { Terrain3D.height(it * 2f) }
+
+        assertTrue(heights.max() - heights.min() > 1.5f)
     }
 
     @Test
