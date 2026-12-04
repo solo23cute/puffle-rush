@@ -1326,26 +1326,45 @@ fun Rollo3DRunScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
-                    Text(
-                        text = "${distance.toInt()}m",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = "${score} pts · Gate ${(nextGateMeters - distance).toInt().coerceAtLeast(0)}m · ${activePet?.let { GameCatalog.getSpecies(it.speciesId).name } ?: "Puffle"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.82f)
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                // Left: health and coins
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 150.dp).testTag("rollo3d_health"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Filled.Favorite, contentDescription = null, tint = CoralPop, modifier = Modifier.size(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(health.toFloat() / MAX_HEALTH_3D.toFloat())
+                                    .background(
+                                        when {
+                                            health > 60 -> MintGlow
+                                            health > 30 -> GoldCoin
+                                            else -> CoralPop
+                                        }
+                                    )
+                            )
+                        }
+                        Text(
+                            text = "$health",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -1362,6 +1381,26 @@ fun Rollo3DRunScreen(
                             color = Color.White
                         )
                     }
+                }
+
+                // Centre: distance
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "${distance.toInt()}m",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${score} pts · Gate ${(nextGateMeters - distance).toInt().coerceAtLeast(0)}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1
+                    )
+                }
+
+                // Right: pause
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopEnd) {
                     IconButton(
                         onClick = {
                             paused = !paused
@@ -1376,42 +1415,6 @@ fun Rollo3DRunScreen(
                         )
                     }
                 }
-            }
-
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth().testTag("rollo3d_health"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Filled.Favorite, contentDescription = null, tint = CoralPop, modifier = Modifier.size(14.dp))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.35f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(health.toFloat() / MAX_HEALTH_3D.toFloat())
-                            .background(
-                                when {
-                                    health > 60 -> MintGlow
-                                    health > 30 -> GoldCoin
-                                    else -> CoralPop
-                                }
-                            )
-                    )
-                }
-                Text(
-                    text = "$health",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
             }
 
             boss?.let { fight ->

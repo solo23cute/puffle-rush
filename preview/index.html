@@ -550,16 +550,18 @@ function drawHills(baseY, amplitude, color, scroll) {
 function drawHud(P) {
   ctx.save();
   ctx.textBaseline = 'top';
-  // distance
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '800 24px system-ui, sans-serif';
-  ctx.fillText(Math.floor(dist) + 'm', 14, 12);
-  ctx.fillStyle = 'rgba(255,255,255,0.82)';
-  ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText(score + ' pts · Gate ' + Math.max(0, Math.ceil(nextGate - dist)) + 'm · Blue Puffle', 14, 42);
+  // left: health bar and coins
+  ctx.fillStyle = '#FF6B81';
+  heart(18, 16, 7);
+  const barX = 30, barY = 14, barW = 92;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(barX, barY, barW, 8, 4); ctx.fill();
+  ctx.fillStyle = health > 60 ? '#86EFAC' : health > 30 ? '#FBBF24' : '#FF6B81';
+  roundRect(barX, barY, Math.max(2, barW * (health / MAX_HEALTH)), 8, 4); ctx.fill();
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '700 10px system-ui, sans-serif';
+  ctx.fillText(String(health), barX + barW + 6, barY - 1);
 
-  // coins chip
-  const chipW = 74, chipX = W - chipW - 52, chipY = 12;
+  const chipW = 74, chipX = 14, chipY = 34;
   ctx.fillStyle = 'rgba(0,0,0,0.32)';
   roundRect(chipX, chipY, chipW, 28, 14); ctx.fill();
   ctx.fillStyle = '#FBBF24';
@@ -567,21 +569,20 @@ function drawHud(P) {
   ctx.fillStyle = '#FFFFFF'; ctx.font = '700 12px system-ui, sans-serif';
   ctx.fillText(String(coinCount), chipX + 28, chipY + 8);
 
-  // pause button
+  // centre: distance
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 24px system-ui, sans-serif';
+  ctx.fillText(Math.floor(dist) + 'm', W / 2, 12);
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillText(score + ' pts · Gate ' + Math.max(0, Math.ceil(nextGate - dist)) + 'm', W / 2, 42);
+  ctx.textAlign = 'left';
+
+  // right: pause
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.fillRect(W - 36, 18, 4, 16);
   ctx.fillRect(W - 28, 18, 4, 16);
-
-  // health
-  const barX = 30, barY = 66, barW = W - 90;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  roundRect(barX, barY, barW, 8, 4); ctx.fill();
-  ctx.fillStyle = health > 60 ? '#86EFAC' : health > 30 ? '#FBBF24' : '#FF6B81';
-  roundRect(barX, barY, Math.max(2, barW * (health / MAX_HEALTH)), 8, 4); ctx.fill();
-  ctx.fillStyle = '#FF6B81';
-  heart(16, barY - 2, 7);
-  ctx.fillStyle = '#FFFFFF'; ctx.font = '700 10px system-ui, sans-serif';
-  ctx.fillText(String(health), barX + barW + 6, barY - 2);
 
   // status
   if (statusTimer > 0) {
