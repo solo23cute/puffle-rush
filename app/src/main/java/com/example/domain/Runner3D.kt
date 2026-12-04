@@ -82,7 +82,8 @@ enum class Obstacle3D(val damage: Int, val height: Float, val radius: Float) {
     LOG(damage = 15, height = 0.62f, radius = 0.80f),
     SPIKE(damage = 25, height = 0.82f, radius = 0.50f),
     BOULDER(damage = 40, height = 0.98f, radius = 0.62f),
-    CRATE(damage = 0, height = 1.15f, radius = 0.70f);
+    CRATE(damage = 0, height = 1.15f, radius = 0.70f),
+    BARRIER(damage = 30, height = 0.85f, radius = 0.65f);
 
     companion object {
         fun roll(): Obstacle3D = entries.random()

@@ -132,6 +132,8 @@ private enum class CellKind(
     SPIKE(Obstacle3D.SPIKE),
     BOULDER(Obstacle3D.BOULDER),
     CRATE(Obstacle3D.CRATE),
+    BARRIER(Obstacle3D.BARRIER),
+    GAP,
     BOSS_ORB,
     BOSS_SHOT,
     POWER_MAGNET(power = Power3D.MAGNET),
@@ -143,7 +145,7 @@ private enum class CellKind(
     CARE_BUBBLE(care = Care3D.BUBBLE),
     CARE_STAR(care = Care3D.STAR);
 
-    val isPickup: Boolean get() = obstacle == null
+    val isPickup: Boolean get() = obstacle == null && this != GAP
     val height: Float get() = obstacle?.height ?: 0f
 }
 
@@ -152,8 +154,13 @@ private data class Cell(
     val lane: Int,
     val worldZ: Float,
     val y: Float = 0.62f,
-    var resolved: Boolean = false
+    val gapLength: Float = 0f,
+    var resolved: Boolean = false,
+    var lateralOffset: Float = 0f,
+    var moveSpeed: Float = 0f
 )
+
+private fun cellX(cell: Cell): Float = RunnerLanes.x(cell.lane) + cell.lateralOffset
 
 /**
  * The 3D endless runner: a perspective-projected road, three lanes, jumping and double jumping,
@@ -456,6 +463,10 @@ fun Rollo3DRunScreen(
                     val care = CellKind.entries.filter { it.care != null }
                     cells.add(Cell(care.random(), Random.nextInt(-1, 2), z, y = 0.62f))
                 }
+                roll < 0.12f -> {
+                    val lane = Random.nextInt(-1, 2)
+                    repeat(4) { i -> cells.add(Cell(CellKind.GAP, lane, z + i * 1.0f, y = 0f)) }
+                }
                 roll < 0.62f -> spawnCoinFormation(z)
                 else -> {
                     val blocked = mutableSetOf<Int>()
@@ -463,8 +474,14 @@ fun Rollo3DRunScreen(
                     repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
                     val obstacles = CellKind.entries.filter { it.obstacle != null }
                     blocked.forEach { lane ->
-                        val kind = if (Random.nextFloat() < 0.25f) CellKind.CRATE else obstacles.random()
-                        cells.add(Cell(kind, lane, z, y = 0.62f))
+                        val kind = when {
+                            Random.nextFloat() < 0.18f -> CellKind.BARRIER
+                            Random.nextFloat() < 0.25f -> CellKind.CRATE
+                            else -> obstacles.random()
+                        }
+                        val cell = Cell(kind, lane, z, y = 0.62f)
+                        if (kind == CellKind.BARRIER) cell.moveSpeed = if (Random.nextBoolean()) 1.4f else -1.4f
+                        cells.add(cell)
                     }
                 }
             }
@@ -489,18 +506,36 @@ fun Rollo3DRunScreen(
         if (playerX <= -2.2f || playerX >= 2.2f) playerVX = 0f
         playerX = RunnerMovement.clampX(playerX)
 
+        // Moving barriers slide laterally across the road.
+        for (cell in cells) {
+            if (cell.moveSpeed != 0f) {
+                cell.lateralOffset += cell.moveSpeed * dt
+                if (cell.lateralOffset > 1.5f || cell.lateralOffset < -1.5f) cell.moveSpeed = -cell.moveSpeed
+            }
+        }
+
         val prevY = playerY
         var support = 0f
+        var overGap = false
         for (cell in cells) {
+            if (cell.kind == CellKind.GAP) {
+                if (kotlin.math.abs(cellX(cell) - playerX) < 0.85f) {
+                    val z = cell.worldZ - distance
+                    if (kotlin.math.abs(z) < 0.8f) overGap = true
+                }
+                continue
+            }
             val obstacle = cell.kind.obstacle ?: continue
-            if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) > 0.75f) continue
+            if (kotlin.math.abs(cellX(cell) - playerX) > 0.75f) continue
             val z = cell.worldZ - distance
             if (kotlin.math.abs(z) > 0.75f) continue
             val top = obstacle.height
             if (prevY >= top - 0.06f) support = maxOf(support, top)
         }
+        if (overGap) support = -1000f
         velY -= GRAVITY_3D * dt
         playerY += velY * dt
+        if (playerY < -4f && !finished) endRun()
         if (playerY <= support) {
             if (prevY - support > 0.22f) {
                 puff = 1f
@@ -578,7 +613,7 @@ fun Rollo3DRunScreen(
             val obstacle = cell.kind.obstacle
             when {
                 cell.kind == CellKind.BOSS_ORB -> {
-                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.6f) {
+                    if (kotlin.math.abs(cellX(cell) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.6f) {
                         cell.resolved = true
                         val fight = boss
                         if (fight != null && fight.collectOrb()) {
@@ -591,7 +626,7 @@ fun Rollo3DRunScreen(
                 }
                 cell.kind == CellKind.BOSS_SHOT -> {
                     // Grounded Puffles take the hit; a jump clears the shot.
-                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 0.9f && invuln <= 0f) {
+                    if (kotlin.math.abs(cellX(cell) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 0.9f && invuln <= 0f) {
                         cell.resolved = true
                         if (invincibleTimer > 0f) {
                             puff = 1f
@@ -609,14 +644,14 @@ fun Rollo3DRunScreen(
                     }
                 }
                 power != null -> {
-                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.5f) {
+                    if (kotlin.math.abs(cellX(cell) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.5f) {
                         cell.resolved = true
                         applyPower(power)
                         SoundEngine.play(SoundEffect.UI_CONFIRM)
                     }
                 }
                 cell.kind.isCapsule -> {
-                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f && abs(z) < 1.1f && playerY + 0.6f > cell.y - 0.9f) {
+                    if (kotlin.math.abs(cellX(cell) - playerX) < 0.85f && abs(z) < 1.1f && playerY + 0.6f > cell.y - 0.9f) {
                         cell.resolved = true
                         val reward = pickCapsuleReward()
                         capsuleSpecies.add(reward)
@@ -627,7 +662,7 @@ fun Rollo3DRunScreen(
                     }
                 }
                 cell.kind.care != null -> {
-                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f && abs(z) < 1.0f && abs((playerY + 0.35f) - cell.y) < 1.1f) {
+                    if (kotlin.math.abs(cellX(cell) - playerX) < 0.85f && abs(z) < 1.0f && abs((playerY + 0.35f) - cell.y) < 1.1f) {
                         val care = cell.kind.care
                         cell.resolved = true
                         hungerGain += care.hunger
@@ -647,7 +682,7 @@ fun Rollo3DRunScreen(
                 }
                 obstacle == null -> {
                     val magnetHit = magnetTimer > 0f && z in 0f..14f
-                    val laneHit = kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f || magnetHit
+                    val laneHit = kotlin.math.abs(cellX(cell) - playerX) < 0.85f || magnetHit
                     val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
                     if (laneHit && heightHit && abs(z) < 1.15f) {
                         cell.resolved = true
@@ -659,7 +694,7 @@ fun Rollo3DRunScreen(
                     }
                 }
                 !cell.resolved &&
-                    kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f &&
+                    kotlin.math.abs(cellX(cell) - playerX) < 0.85f &&
                     abs(z) < 0.95f &&
                     playerY < obstacle.height - 0.06f -> {
                     cell.resolved = true
@@ -939,12 +974,13 @@ fun Rollo3DRunScreen(
             near.forEach { cell ->
                 val z = cell.worldZ - distance
                 if (z < -0.8f || z > 70f) return@forEach
-                val cx = RunnerLanes.x(cell.lane)
+                val cx = cellX(cell)
                 val baseY = Terrain3D.height(cell.worldZ)
                 when (cell.kind) {
                     CellKind.ROCK -> addBox(cx, z, 0.75f, 0.55f, 0.7f, Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF7C8A9C), baseY, objectFaces)
                     CellKind.LOG -> addBox(cx, z, 1.55f, 0.52f, 0.55f, Color(0xFFC08552), Color(0xFF8B5E3C), Color(0xFF9C6B45), baseY, objectFaces)
                     CellKind.CRATE -> addBox(cx, z, 0.95f, 1.15f, 0.95f, Color(0xFFFDE047), Color(0xFFCA8A04), Color(0xFFEAB308), baseY, objectFaces)
+                    CellKind.BARRIER -> addBox(cx, z, 0.9f, 0.85f, 0.9f, Color(0xFFEF4444), Color(0xFFB91C1C), Color(0xFFDC2626), baseY, objectFaces)
                     CellKind.SPIKE -> {
                         val apex = Vec3(cx, baseY + 0.82f, z)
                         val left = Vec3(cx - 0.35f, baseY, z - 0.35f)
@@ -1046,9 +1082,14 @@ fun Rollo3DRunScreen(
             drawable.forEach { cell ->
                 val z = cell.worldZ - distance
                 if (z < -0.8f || z > 70f) return@forEach
-                val x = RunnerLanes.x(cell.lane)
+                val x = cellX(cell)
                 val p = project(x, Terrain3D.height(cell.worldZ) + cell.y, z) ?: return@forEach
                 when (cell.kind) {
+                    CellKind.GAP -> {
+                        val r = (p.scale * 1.2f).coerceAtLeast(4f)
+                        drawCircle(Color(0xFF0F172A), r, Offset(p.x, p.y))
+                        drawCircle(Color(0xFF334155), r * 0.6f, Offset(p.x, p.y))
+                    }
                     CellKind.COIN -> {
                         val spin = ((distance * 130f) + cell.worldZ * 40f) * (PI.toFloat() / 180f)
                         val halfW = (p.scale * 0.28f * abs(cos(spin))).coerceAtLeast(p.scale * 0.05f)
