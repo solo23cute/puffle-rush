@@ -33,6 +33,9 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_TRAIN_JUMP = "train_jump"
         const val KEY_TRAIN_LUCK = "train_luck"
         const val KEY_TRAIN_COIN = "train_coin"
+
+        /** First Play shows the tutorial; every later Play starts the run directly. */
+        fun shouldStartRun(tutorialSeen: Boolean): Boolean = tutorialSeen
         const val KEY_TRAIN_MAGNET = "train_magnet"
     }
 

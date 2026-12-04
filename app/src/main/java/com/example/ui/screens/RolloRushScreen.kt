@@ -1239,7 +1239,7 @@ fun RolloRushScreen(
                 tipsSeen = tipsSeen,
                 petWellCaredFor = petWellCaredFor,
                 onPlay = {
-                    if (progressStore.tutorialSeen) in3DRun = true else showTutorial = true
+                    if (RolloProgress.shouldStartRun(progressStore.tutorialSeen)) in3DRun = true else showTutorial = true
                 },
                 onOpenWorlds = {
                     SoundEngine.play(SoundEffect.UI_CLICK)
@@ -1281,7 +1281,7 @@ fun RolloRushScreen(
                 activePet = activePet,
                 onSelectLevel = onSelectLevel,
                 onPlay = {
-                    if (progressStore.tutorialSeen) in3DRun = true else showTutorial = true
+                    if (RolloProgress.shouldStartRun(progressStore.tutorialSeen)) in3DRun = true else showTutorial = true
                 },
                 onBack = { backToLobby() }
             )

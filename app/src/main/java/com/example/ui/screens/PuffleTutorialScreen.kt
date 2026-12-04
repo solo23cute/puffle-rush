@@ -314,9 +314,6 @@ private fun FinalTutorialPage(wave: Float) {
                     val radius = if (index % 2 == 0) r else r * 0.45f
                     val x = cx + kotlin.math.cos(angle) * radius
                     val y = cy + kotlin.math.sin(angle) * radius
-                    if (index == 0) {
-                        // Star path kept simple: a ring of dots reads as a celebration badge.
-                    }
                     drawCircle(Color.White.copy(alpha = 0.9f), 4f, Offset(x, y))
                 }
             }
