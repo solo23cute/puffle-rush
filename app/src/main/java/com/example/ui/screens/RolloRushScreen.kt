@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -99,6 +100,7 @@ import com.example.domain.GeneticsEngine
 import com.example.domain.PowerUpEffects
 import com.example.domain.PowerUpKind
 import com.example.domain.PuffleStatSystem
+import com.example.domain.RunRewards
 import com.example.domain.StatEffects
 import com.example.domain.PowerUpSpawner
 import com.example.domain.PowerUpTimers
@@ -183,13 +185,38 @@ private data class RolloPickup(
     var collected: Boolean = false
 )
 
+/**
+ * Obstacle types and the health each one costs. Values follow the Puffle Rush design sheet:
+ * rock 10, log 15, spike 25, boulder 40.
+ */
+private enum class HazardKind(val damage: Int, val width: Float, val height: Float) {
+    ROCK(damage = 10, width = 0.050f, height = 34f),
+    LOG(damage = 15, width = 0.072f, height = 30f),
+    SPIKE(damage = 25, width = 0.062f, height = 42f),
+    BOULDER(damage = 40, width = 0.080f, height = 64f);
+
+    companion object {
+        /** Rocks are the most common obstacle, boulders the rarest. */
+        fun roll(): HazardKind {
+            val roll = Random.nextFloat()
+            return when {
+                roll < 0.34f -> ROCK
+                roll < 0.58f -> LOG
+                roll < 0.88f -> SPIKE
+                else -> BOULDER
+            }
+        }
+    }
+}
+
 private data class RolloHazard(
     var x: Float,
-    var width: Float,
-    var height: Float,
-    val isCrate: Boolean,
+    var kind: HazardKind,
     var smashed: Boolean = false
-)
+) {
+    val width: Float get() = kind.width
+    val height: Float get() = kind.height
+}
 
 private data class FloatingCallout(
     val id: Long,
@@ -204,6 +231,8 @@ private data class RolloRunSummary(
     val distanceMeters: Long,
     val score: Long,
     val coinsCollected: Long,
+    val distanceBonusCoins: Long,
+    val coinsEarned: Long,
     val capsulesCaught: Int,
     val isNewBestDistance: Boolean,
     val bestDistanceMeters: Long
@@ -471,8 +500,10 @@ fun RolloRushScreen(
         } else {
             SoundEngine.play(SoundEffect.UI_CANCEL)
         }
+        val distanceBonusCoins = RunRewards.distanceBonusCoins(distanceMeters)
+        val coinsEarned = RunRewards.coinsEarned(coinsCollected, distanceMeters)
         val xpGain = KeeperLevels.xpForRun(
-            coinsCollected = coinsCollected.coerceAtLeast(12L),
+            coinsCollected = coinsEarned,
             distanceMeters = distanceMeters,
             hazardsDodged = hazardsDodged
         )
@@ -482,7 +513,7 @@ fun RolloRushScreen(
         onRunCompleted(
             activePet,
             score,
-            coinsCollected.coerceAtLeast(12L),
+            coinsEarned,
             hungerGained,
             hygieneGained,
             happinessGained,
@@ -503,6 +534,8 @@ fun RolloRushScreen(
             distanceMeters = distanceMeters,
             score = score,
             coinsCollected = coinsCollected,
+            distanceBonusCoins = distanceBonusCoins,
+            coinsEarned = coinsEarned,
             capsulesCaught = caughtCapsuleSpecies.size,
             isNewBestDistance = record.isNewBestDistance && distanceMeters > 0L,
             bestDistanceMeters = record.bestDistanceMeters
@@ -900,15 +933,7 @@ fun RolloRushScreen(
                 hazardSpawnDist += speed * dt
                 if (hazardSpawnDist >= 0.80f) {
                     hazardSpawnDist = 0f
-                    val isCrate = Random.nextFloat() < 0.52f
-                    hazards.add(
-                        RolloHazard(
-                            x = 1.16f,
-                            width = 0.062f,
-                            height = if (isCrate) 54f else 42f,
-                            isCrate = isCrate
-                        )
-                    )
+                    hazards.add(RolloHazard(x = 1.16f, kind = HazardKind.roll()))
                 }
 
                 // Move & Collect Pickups
@@ -1062,7 +1087,7 @@ fun RolloRushScreen(
                 for (i in hazards.indices.reversed()) {
                     val h = hazards[i]
                     h.x -= speed * dt
-                    if (!h.smashed && invulnTimer <= 0f && abs(h.x - playerX) < 0.052f && playerNormY < h.height) {
+                    if (!h.smashed && invulnTimer <= 0f && abs(h.x - playerX) < h.width && playerNormY < h.height) {
                         if (starShieldActive || shieldReady) {
                             // Star Shield / bubble: plow straight through the obstacle
                             h.smashed = true
@@ -1079,7 +1104,7 @@ fun RolloRushScreen(
                             addCallout("STAR SHIELD SMASH! +$smashBonus", Color(0xFF22D3EE), 0.26f, 0.56f)
                             statusBanner = "STAR SHIELD! Obstacle smashed — keep rolling!"
                         } else {
-                            val damage = if (h.isCrate) 40 else 25
+                            val damage = h.kind.damage
                             health = (health - damage).coerceAtLeast(0)
                             h.smashed = true
                             invulnTimer = 1.25f
@@ -1730,36 +1755,70 @@ fun RolloRushScreen(
                         }
                     }
 
-                    // Hazards (Spikes & Breakable Candy Crates)
+                    // Obstacles: rock (10), log (15), spike (25) and boulder (40)
                     hazards.forEach { hz ->
                         val hx = hz.x * size.width
                         val hy = groundBaseY + hillHeightPx(worldScroll, hz.x)
-                        if (hz.isCrate) {
-                            drawRect(
-                                color = Color(0xFFA855F7),
-                                topLeft = Offset(hx - 24f, hy - hz.height),
-                                size = Size(48f, hz.height)
-                            )
-                            drawRect(
-                                color = Color.White.copy(alpha = 0.60f),
-                                topLeft = Offset(hx - 24f, hy - hz.height),
-                                size = Size(48f, hz.height),
-                                style = Stroke(width = 3f)
-                            )
-                            drawLine(
-                                color = Color(0xFFFDE047).copy(alpha = 0.8f),
-                                start = Offset(hx - 20f, hy - hz.height + 4f),
-                                end = Offset(hx + 20f, hy - 4f),
-                                strokeWidth = 3f
-                            )
-                        } else {
-                            val spike = Path().apply {
-                                moveTo(hx - 21f, hy)
-                                lineTo(hx, hy - hz.height)
-                                lineTo(hx + 21f, hy)
-                                close()
+                        when (hz.kind) {
+                            HazardKind.ROCK -> {
+                                drawRoundRect(
+                                    color = Color(0xFF64748B),
+                                    topLeft = Offset(hx - 18f, hy - hz.height),
+                                    size = Size(36f, hz.height),
+                                    cornerRadius = CornerRadius(12f, 12f)
+                                )
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.35f),
+                                    start = Offset(hx - 10f, hy - hz.height + 8f),
+                                    end = Offset(hx + 4f, hy - hz.height + 3f),
+                                    strokeWidth = 3f
+                                )
                             }
-                            drawPath(spike, color = CoralPop)
+                            HazardKind.LOG -> {
+                                drawRoundRect(
+                                    color = Color(0xFF8B5E3C),
+                                    topLeft = Offset(hx - 26f, hy - hz.height),
+                                    size = Size(52f, hz.height),
+                                    cornerRadius = CornerRadius(10f, 10f)
+                                )
+                                drawCircle(
+                                    color = Color(0xFFD6A46A),
+                                    radius = hz.height * 0.42f,
+                                    center = Offset(hx + 18f, hy - hz.height * 0.5f)
+                                )
+                                drawLine(
+                                    color = Color(0xFF5B3B22),
+                                    start = Offset(hx - 18f, hy - hz.height + 6f),
+                                    end = Offset(hx - 2f, hy - 6f),
+                                    strokeWidth = 2.5f
+                                )
+                            }
+                            HazardKind.SPIKE -> {
+                                val spike = Path().apply {
+                                    moveTo(hx - 21f, hy)
+                                    lineTo(hx, hy - hz.height)
+                                    lineTo(hx + 21f, hy)
+                                    close()
+                                }
+                                drawPath(spike, color = CoralPop)
+                                drawPath(spike, color = Color.White.copy(alpha = 0.28f), style = Stroke(width = 2f))
+                            }
+                            HazardKind.BOULDER -> {
+                                val radius = hz.height * 0.52f
+                                val center = Offset(hx, hy - radius)
+                                drawCircle(color = Color(0xFF475569), radius = radius, center = center)
+                                drawCircle(
+                                    color = Color(0xFF94A3B8),
+                                    radius = radius * 0.55f,
+                                    center = Offset(hx - radius * 0.22f, hy - radius * 1.24f)
+                                )
+                                drawLine(
+                                    color = Color(0xFF1E293B),
+                                    start = Offset(hx + 4f, hy - radius * 1.3f),
+                                    end = Offset(hx + radius * 0.5f, hy - radius * 0.55f),
+                                    strokeWidth = 2.5f
+                                )
+                            }
                         }
                     }
                 }
@@ -2133,9 +2192,15 @@ private fun RolloRunSummaryCard(summary: RolloRunSummary) {
                 RunSummaryStat("Score", "%,d".format(summary.score), GoldCoin, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RunSummaryStat("Coins", "+${summary.coinsCollected}", MintGlow, Modifier.weight(1f))
+                RunSummaryStat("Coins", "+${summary.coinsEarned}", MintGlow, Modifier.weight(1f))
                 RunSummaryStat("Capsules", "${summary.capsulesCaught}", VioletPrism, Modifier.weight(1f))
             }
+
+            Text(
+                text = "${summary.coinsCollected} collected + ${summary.distanceBonusCoins} distance bonus (${RunRewards.DISTANCE_METERS_PER_BONUS_COIN}m each)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text(
                 if (summary.isNewBestDistance) {
