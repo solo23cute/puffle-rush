@@ -23,7 +23,7 @@ const db =
     return (Array.isArray(config.firestore) ? config.firestore[0] : config.firestore)?.database || '(default)';
   })();
 
-const rulesFile = process.env.RULES_FILE || 'firestore.rules';
+const rulesFile = 'firestore.rules';
 const appId = process.env.APP_ID || '';
 const fingerprint = process.env.FINGERPRINT || '';
 const expectedClientId = process.env.APP_WEB_CLIENT_ID || '';

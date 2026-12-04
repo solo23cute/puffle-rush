@@ -1,0 +1,72 @@
+name: Firebase backend
+
+# Runs the Firestore rules suite against the emulator on every push, and exposes a manual
+# job that reads back the deployed backend (rules, Google provider, Android certificate).
+#
+# Readback setup (once, in repository settings):
+#   secret   FIREBASE_SERVICE_ACCOUNT   service account JSON with Firebase Admin access
+#   variable FIREBASE_ANDROID_APP_ID    e.g. 1:713692620244:android:dc03e5734cbb764f2ba241
+#   variable FIREBASE_WEB_CLIENT_ID     the app's default_web_client_id (public client id)
+#   variable APK_SHA1                   the signing certificate the APK ships with
+# Without the variables the readback still checks rules and provider state and reports the
+# certificate/clientId checks as skipped.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: Firestore rules (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tools/rules-test/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Cache Firestore emulator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}
+      - name: Install rules tests
+        working-directory: tools/rules-test
+        run: npm ci
+      - name: Run emulator rules tests
+        working-directory: tools/rules-test
+        run: npm test
+
+  readback:
+    name: Deployed backend readback
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        id: auth
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Read back deployed rules, auth and certificate
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROJECT_ID: gen-lang-client-0551581338
+          APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+          APP_WEB_CLIENT_ID: ${{ vars.FIREBASE_WEB_CLIENT_ID }}
+          FINGERPRINT: ${{ vars.APK_SHA1 }}
+        run: node tools/firebase-readback.mjs

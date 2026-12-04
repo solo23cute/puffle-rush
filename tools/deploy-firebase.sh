@@ -88,35 +88,36 @@ fi
 FINGERPRINT=$(format_sha "$SHA1")
 say "Signing SHA-1: $FINGERPRINT"
 
-# The value compiled into the APK is what actually ships; google-services.json is the fallback
-# when no APK is present (SHA1 override).
-default_web_client_id_from_apk() {
-  [[ -f "$APK" ]] || return 1
-  local aapt2
-  aapt2=$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -1)
-  [[ -n "$aapt2" ]] || return 1
-  "$aapt2" dump resources "$APK" 2>/dev/null | awk '
-    /string\/default_web_client_id/ { found = 1; next }
-    found && match($0, /"[^"]+"/) { print substr($0, RSTART + 1, RLENGTH - 2); exit }
-  '
-}
-web_client_from_config() {
-  node -e '
-    const config = require("./app/google-services.json");
-    for (const client of config.client || []) {
-      const web = (client.oauth_client || []).find((entry) => entry.client_type === 3);
-      if (web?.client_id) {
-        process.stdout.write(web.client_id);
-        break;
+# The value the app actually signs in with: read from the APK when it exists, otherwise from
+# the web client in google-services.json (SHA1 override with no APK built).
+app_web_client_id() {
+  local aapt2 value=""
+  if [[ -f "$APK" ]]; then
+    aapt2=$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -1)
+    [[ -n "$aapt2" ]] && value=$("$aapt2" dump resources "$APK" 2>/dev/null | awk '
+      /string\/default_web_client_id/ { found = 1; next }
+      found && match($0, /"[^"]+"/) { print substr($0, RSTART + 1, RLENGTH - 2); exit }
+    ')
+  fi
+  if [[ -z "$value" && -f "$CONFIG" ]]; then
+    value=$(node -e '
+      const config = require("./'"$CONFIG"'");
+      for (const client of config.client || []) {
+        const web = (client.oauth_client || []).find((entry) => entry.client_type === 3);
+        if (web?.client_id) {
+          process.stdout.write(web.client_id);
+          break;
+        }
       }
-    }
-  ' 2>/dev/null || true
+    ' 2>/dev/null || true)
+  fi
+  printf '%s' "$value"
 }
 
 # --- Register the fingerprint (idempotent) -------------------------------------------------
 say "Checking registered Android fingerprints"
 EXISTING=$(fa apps:android:sha:list "$APP_ID" --project "$PROJECT_ID" --json 2>/dev/null || true)
-if printf '%s' "$EXISTING" | tr -d ':' | tr '[:upper:]' '[:lower:]' | grep -q "$(normalize_sha "$FINGERPRINT")"; then
+if normalize_sha "$EXISTING" | grep -q "$(normalize_sha "$FINGERPRINT")"; then
   echo "Already registered, skipping."
 else
   fa apps:android:sha:create "$APP_ID" "$FINGERPRINT" --project "$PROJECT_ID"
@@ -145,19 +146,15 @@ grep -q '"googleSignIn"' firebase.json ||
 
 # --- Deploy --------------------------------------------------------------------------------
 say "Deploying Firestore rules to '$DB_ID'"
-fa deploy --only firestore:rules --project "$PROJECT_ID" --non-interactive
+fa deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID" --non-interactive
 
 say "Enabling Google sign-in"
 fa deploy --only auth --project "$PROJECT_ID" --non-interactive
 
 # --- Read back what the backend now serves -------------------------------------------------
-# firebase-tools keeps a short-lived access token in configstore; any authenticated call
-# refreshes it, and we only ever read it in-process (never printed).
-say "Refreshing session for readback"
-fa projects:list >/dev/null 2>&1 || true
-
-APP_WEB_CLIENT_ID=$(default_web_client_id_from_apk || true)
-[[ -n "$APP_WEB_CLIENT_ID" ]] || APP_WEB_CLIENT_ID=$(web_client_from_config || true)
+# The readback script reads the CLI access token from configstore in-process (never printed);
+# the authenticated CLI calls above already refreshed it.
+APP_WEB_CLIENT_ID=$(app_web_client_id)
 [[ -n "$APP_WEB_CLIENT_ID" ]] ||
   die "Could not find the app's default_web_client_id (no APK resource and no web client in $CONFIG)."
 

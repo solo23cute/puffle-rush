@@ -13,7 +13,8 @@
   "firestore": [
     {
       "database": "ai-studio-android-puffleru-523a53cb-02ca-47d2-8de7-b7e9901c860b",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "emulators": {
