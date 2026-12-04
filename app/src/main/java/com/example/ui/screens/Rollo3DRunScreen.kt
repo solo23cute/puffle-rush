@@ -198,7 +198,7 @@ fun Rollo3DRunScreen(
     var playerX by remember(runKey) { mutableFloatStateOf(0f) }
     var playerY by remember(runKey) { mutableFloatStateOf(0f) }
     var velY by remember(runKey) { mutableFloatStateOf(0f) }
-    var jumpsLeft by remember(runKey) { mutableIntStateOf(2) }
+    var jumpsLeft by remember(runKey) { mutableIntStateOf(1) }
     var rollAngle by remember(runKey) { mutableFloatStateOf(0f) }
     var bounceClock by remember(runKey) { mutableFloatStateOf(0f) }
     var health by remember(runKey) { mutableIntStateOf(MAX_HEALTH_3D) }
@@ -248,18 +248,17 @@ fun Rollo3DRunScreen(
             statusTimer = 1.2f
             return
         }
+        if (playerY > 0.05f) {
+            status = "LAND TO BOOST"
+            statusTimer = 1.2f
+            return
+        }
         dashMeter = DashRules.spend(dashMeter)
         dashTimer = DashRules.dashDuration(holdSeconds)
         holdSeconds = 0f
         invincibleTimer = maxOf(invincibleTimer, dashTimer)
         magnetTimer = maxOf(magnetTimer, dashTimer + 0.6f)
-        val variant = when {
-            sliding > 0f -> "HYPER ROLL"
-            playerY > 0.05f && jumpsLeft == 0 -> "SONIC BOOST"
-            playerY > 0.05f -> "AIR DASH"
-            else -> "DASH"
-        }
-        status = "$variant!"
+        status = "BOOST!"
         statusTimer = 1.6f
         puff = 1f
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -308,9 +307,8 @@ fun Rollo3DRunScreen(
         }
         if (jumpsLeft <= 0) return
         val mult = StatEffects.jumpMultiplier(petStats)
-        velY = if (jumpsLeft == 2) 8.7f * mult else 7.9f * mult
+        velY = 8.7f * mult
         jumpsLeft -= 1
-        sliding = 0f
         puff = 1f
         SoundEngine.play(SoundEffect.CARE_PLAY)
     }
@@ -421,7 +419,7 @@ fun Rollo3DRunScreen(
                     val blocked = mutableSetOf<Int>()
                     val count = if (distance > 220f && Random.nextFloat() < 0.42f) 2 else 1
                     repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
-                    val obstacles = CellKind.entries.filter { it.obstacle != null }
+                    val obstacles = CellKind.entries.filter { it.obstacle != null && it != CellKind.BLADE }
                     blocked.forEach { lane ->
                         val kind = obstacles.random()
                         cells.add(Cell(kind, lane, z, y = if (kind == CellKind.BLADE) 1.15f else 0.62f))
@@ -451,7 +449,7 @@ fun Rollo3DRunScreen(
         if (playerY <= 0f) {
             playerY = 0f
             velY = 0f
-            jumpsLeft = 2
+            jumpsLeft = 1
             if (slamPending) {
                 slamPending = false
                 puff = 1f
@@ -601,17 +599,10 @@ fun Rollo3DRunScreen(
                     val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
                     if (laneHit && heightHit && abs(z) < 1.15f) {
                         cell.resolved = true
-                        combo = RunnerRules3D.comboAfterPickup(combo)
-                        comboTimer = RunnerRules3D.COMBO_WINDOW
-                        val multiplier = RunnerRules3D.comboMultiplier(combo)
-                        val gain = (if (cell.kind == CellKind.GEM) 5L else 1L) * multiplier
+                        val gain = if (cell.kind == CellKind.GEM) 5L else 1L
                         coins += gain
                         score += gain * 15L
                         dashMeter = DashRules.gain(dashMeter, DashRules.COIN_GAIN)
-                        if (combo % 10 == 0 && multiplier > 1L) {
-                            status = "COMBO x$multiplier"
-                            statusTimer = 1.4f
-                        }
                         SoundEngine.play(SoundEffect.COIN_PICKUP)
                     }
                 }
@@ -680,14 +671,12 @@ fun Rollo3DRunScreen(
             .background(skyBottom)
             .pointerInput(runKey, finished, paused) {
                 if (finished || paused) return@pointerInput
-                var lastTapAt = 0L
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var dx = 0f
                         var dy = 0f
                         var previous = down.position
-                        var lastUptime = down.uptimeMillis
                         var pressed = true
                         while (pressed) {
                             val event = awaitPointerEvent()
@@ -699,10 +688,8 @@ fun Rollo3DRunScreen(
                                 previous = change.position
                                 dx += delta.x
                                 dy += delta.y
-                                lastUptime = change.uptimeMillis
                             }
                         }
-                        val heldMs = (lastUptime - down.uptimeMillis).coerceAtLeast(0L)
                         when {
                             abs(dx) > 46f && abs(dx) > abs(dy) -> {
                                 changeLane(if (dx > 0f) 1 else -1)
@@ -711,20 +698,6 @@ fun Rollo3DRunScreen(
                                 puff = 0.6f
                             }
                             dy < -46f -> jump()
-                            dy > 46f -> slide()
-                            heldMs >= 380L -> {
-                                holdSeconds = heldMs / 1000f
-                                dash()
-                            }
-                            abs(dx) < 26f && abs(dy) < 26f -> {
-                                val now = down.uptimeMillis
-                                if (lastTapAt != 0L && now - lastTapAt < 320L) {
-                                    dash()
-                                    lastTapAt = 0L
-                                } else {
-                                    lastTapAt = now
-                                }
-                            }
                         }
                     }
                 }
@@ -1427,7 +1400,7 @@ fun Rollo3DRunScreen(
 
             if (distance < 45f && !finished) {
                 Text(
-                    text = "Swipe left / right to switch lanes · up to jump (double jump!) · down to slide",
+                    text = "Swipe left / right to move · swipe up to jump",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier
@@ -1447,7 +1420,7 @@ fun Rollo3DRunScreen(
                 .width(130.dp)
         ) {
             Text(
-                text = if (DashRules.isFull(dashMeter)) "DASH READY" else "DASH ${dashMeter.toInt()}%",
+                text = if (DashRules.isFull(dashMeter)) "BOOST READY" else "BOOST ${dashMeter.toInt()}%",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (DashRules.isFull(dashMeter)) Color(0xFFFDE047) else Color.White
@@ -1472,16 +1445,16 @@ fun Rollo3DRunScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
-                .size(64.dp)
+                .size(84.dp)
                 .clip(CircleShape)
                 .background(if (DashRules.isFull(dashMeter)) GoldCoin else Color.Black.copy(alpha = 0.35f))
                 .clickable { dash() }
-                .testTag("rollo3d_dash"),
+                .testTag("rollo3d_boost"),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (DashRules.isFull(dashMeter)) "DASH" else "${dashMeter.toInt()}%",
-                style = MaterialTheme.typography.labelSmall,
+                text = if (DashRules.isFull(dashMeter)) "BOOST" else "${dashMeter.toInt()}%",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = if (DashRules.isFull(dashMeter)) Color(0xFF10131F) else Color.White
             )
@@ -1489,13 +1462,13 @@ fun Rollo3DRunScreen(
 
         if (distance < 26f && !finished && !paused) {
             val steps = listOf(
-                "Swipe left / right to change lanes",
-                "Swipe up to jump · again to double jump",
-                "Swipe down to slide · again in the air to slam",
-                "Collect coins to fill the DASH meter",
-                "Dodge rocks, logs, spikes and blades",
-                "Double tap or press DASH when it is full",
-                "Hold, then release, for a longer dash"
+                "Swipe Left ←",
+                "Swipe Right →",
+                "Swipe Up ↑",
+                "Collect Coins!",
+                "Avoid Obstacles!",
+                "Fill Boost Meter!",
+                "Tap BOOST!"
             )
             val step = (distance / 3.6f).toInt().coerceIn(0, steps.lastIndex)
             val bob = rememberInfiniteTransition(label = "tutorialHand")
@@ -1524,8 +1497,8 @@ fun Rollo3DRunScreen(
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = steps[step],
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color.White
                 )
             }
