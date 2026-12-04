@@ -1,0 +1,86 @@
+package com.example
+
+import android.content.Context
+import com.example.data.local.RolloProgress
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class RolloProgressTest {
+
+    private lateinit var context: Context
+    private lateinit var progress: RolloProgress
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        val preferences = context.getSharedPreferences(RolloProgress.PREFS_NAME, Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
+        progress = RolloProgress(preferences)
+    }
+
+    @Test
+    fun careerStartsEmptyAndRecordsFirstRunAsBest() {
+        assertEquals(0L, progress.bestDistanceMeters)
+        assertEquals(0L, progress.bestScore)
+        assertEquals(0, progress.totalRuns)
+
+        val record = progress.recordRun(distanceMeters = 420L, score = 5_000L)
+
+        assertTrue(record.isNewBestDistance)
+        assertEquals(420L, record.bestDistanceMeters)
+        assertEquals(5_000L, record.bestScore)
+        assertEquals(1, record.totalRuns)
+    }
+
+    @Test
+    fun weakerRunsKeepBestsButStillIncreaseRuns() {
+        progress.recordRun(distanceMeters = 800L, score = 9_000L)
+        val weaker = progress.recordRun(distanceMeters = 300L, score = 2_000L)
+
+        assertFalse(weaker.isNewBestDistance)
+        assertEquals(800L, weaker.bestDistanceMeters)
+        assertEquals(9_000L, weaker.bestScore)
+        assertEquals(2, weaker.totalRuns)
+    }
+
+    @Test
+    fun dailyClearOnlyCountsForItsOwnDay() {
+        assertFalse(progress.dailyDoneOn(100L))
+        progress.completeDailyIfEligible(day = 100L, distanceMeters = 500L)
+        assertTrue(progress.dailyDoneOn(100L))
+        assertFalse(progress.dailyDoneOn(101L))
+    }
+
+    @Test
+    fun zeroDistanceRunDoesNotClearTheDailyChallenge() {
+        assertFalse(
+            "A 0m run must not count as a daily clear",
+            progress.completeDailyIfEligible(day = 100L, distanceMeters = 0L)
+        )
+        assertFalse(progress.dailyDoneOn(100L))
+
+        assertTrue(progress.completeDailyIfEligible(day = 100L, distanceMeters = 1L))
+        assertTrue(progress.dailyDoneOn(100L))
+    }
+
+    @Test
+    fun comfortTogglesPersistAcrossInstances() {
+        progress.reduceMotion = true
+        progress.hapticsEnabled = false
+        progress.tipsSeen = true
+
+        val reloaded = RolloProgress(
+            context.getSharedPreferences(RolloProgress.PREFS_NAME, Context.MODE_PRIVATE)
+        )
+        assertTrue(reloaded.reduceMotion)
+        assertFalse(reloaded.hapticsEnabled)
+        assertTrue(reloaded.tipsSeen)
+    }
+}

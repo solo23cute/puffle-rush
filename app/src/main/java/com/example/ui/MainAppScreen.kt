@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Egg
@@ -67,6 +68,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
+import com.example.data.catalog.CreatureTraits
 import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.WardrobeSlot
 import com.example.data.model.PowerJuice
@@ -124,6 +126,8 @@ fun MainAppScreen(
     }
 
     var currentTab by remember { mutableStateOf(PuffleTab.ROLLO_RUSH) }
+    // The runner is the game; the other three features live inside the Shop you enter from it.
+    var shopOpen by remember { mutableStateOf(false) }
     var currentBiome by remember { mutableStateOf(HollowBiome.LOLLIPOP_MEADOWS) }
     var currentLevelNumber by remember { mutableStateOf(1) }
     var clearedLevels by remember { mutableStateOf(setOf<Int>()) }
@@ -149,9 +153,10 @@ fun MainAppScreen(
         }
     }
 
-    if (currentTab != PuffleTab.ROLLO_RUSH) {
+    if (shopOpen) {
         BackHandler {
             SoundEngine.play(SoundEffect.UI_CANCEL)
+            shopOpen = false
             currentTab = PuffleTab.ROLLO_RUSH
         }
     }
@@ -193,13 +198,29 @@ fun MainAppScreen(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
+                if (shopOpen) {
                 TopAppBar(
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                SoundEngine.play(SoundEffect.UI_CANCEL)
+                                shopOpen = false
+                                currentTab = PuffleTab.ROLLO_RUSH
+                            },
+                            modifier = Modifier.testTag("shop_back_button")
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back to Rollo Rush"
+                            )
+                        }
+                    },
                     title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Puffle Rush", style = MaterialTheme.typography.titleLarge)
+                            Text("Puffle Shop", style = MaterialTheme.typography.titleLarge)
                             if (snapshot != null) {
                                 Surface(
                                     color = GoldCoin.copy(alpha = 0.20f),
@@ -274,11 +295,12 @@ fun MainAppScreen(
                         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
                     )
                 )
+                }
             },
             bottomBar = {
-                if (!useRail) {
+                if (shopOpen && !useRail) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                        PuffleTab.entries.forEach { tab ->
+                        PuffleTab.entries.filter { it != PuffleTab.ROLLO_RUSH }.forEach { tab ->
                             val selected = currentTab == tab
                             NavigationBarItem(
                                 selected = selected,
@@ -306,9 +328,9 @@ fun MainAppScreen(
                     .padding(innerPadding)
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
-                    if (useRail) {
+                    if (useRail && shopOpen) {
                         NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                            PuffleTab.entries.forEach { tab ->
+                            PuffleTab.entries.filter { it != PuffleTab.ROLLO_RUSH }.forEach { tab ->
                                 val selected = currentTab == tab
                                 NavigationRailItem(
                                     selected = selected,
@@ -378,8 +400,9 @@ fun MainAppScreen(
                                                 val firstClear = lvl.levelNumber !in clearedLevels
                                                 clearedLevels = clearedLevels + lvl.levelNumber
                                                 activePowerJuices = activePowerJuices + lvl.featuredJuice
-                                                val coinsAwarded = if (firstClear) lvl.rewardCoins else (lvl.rewardCoins / 3L).coerceAtLeast(15L)
-                                                val rpAwarded = if (firstClear) lvl.rewardRp else 5L
+                                                val homeBonus = CreatureTraits.biomeRewardMultiplier(activePet?.speciesId, lvl.biomeId)
+                                                val coinsAwarded = ((if (firstClear) lvl.rewardCoins else (lvl.rewardCoins / 3L).coerceAtLeast(15L)) * homeBonus).toLong()
+                                                val rpAwarded = ((if (firstClear) lvl.rewardRp else 5L) * homeBonus).toLong()
                                                 viewModel.completeQuestReward(
                                                     profile = data.profile,
                                                     questTitle = "Level ${lvl.levelNumber}: ${lvl.title} End Bounce",
@@ -417,7 +440,10 @@ fun MainAppScreen(
                                                     rewardEggSpeciesId = quest.rewardEggSpeciesId
                                                 )
                                             },
-                                            onPlayRolloRush = { currentTab = PuffleTab.ROLLO_RUSH },
+                                            onPlayRolloRush = {
+                                                shopOpen = false
+                                                currentTab = PuffleTab.ROLLO_RUSH
+                                            },
                                             onSwitchMode = { tab ->
                                                 SoundEngine.play(SoundEffect.DASH_BURST)
                                                 ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
@@ -485,11 +511,12 @@ fun MainAppScreen(
                                                 clearedLevels = clearedLevels + lvl.levelNumber
                                                 activePowerJuices = activePowerJuices + lvl.featuredJuice
                                                 if (firstClear) {
+                                                    val homeBonus = CreatureTraits.biomeRewardMultiplier(activePet?.speciesId, lvl.biomeId)
                                                     viewModel.completeQuestReward(
                                                         profile = data.profile,
                                                         questTitle = "Level ${lvl.levelNumber}: ${lvl.title} Cleared",
-                                                        rewardCoins = lvl.rewardCoins,
-                                                        rewardRp = lvl.rewardRp,
+                                                        rewardCoins = (lvl.rewardCoins * homeBonus).toLong(),
+                                                        rewardRp = (lvl.rewardRp * homeBonus).toLong(),
                                                         rewardEggSpeciesId = null
                                                     )
                                                 }
@@ -516,6 +543,13 @@ fun MainAppScreen(
                                             onEnterSanctuary = {
                                                 SoundEngine.play(SoundEffect.DASH_BURST)
                                                 ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                shopOpen = true
+                                                currentTab = PuffleTab.SANCTUARY
+                                            },
+                                            onOpenShop = {
+                                                SoundEngine.play(SoundEffect.DASH_BURST)
+                                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                shopOpen = true
                                                 currentTab = PuffleTab.SANCTUARY
                                             }
                                         )
