@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
@@ -121,6 +122,7 @@ private enum class CellKind(
     LOG(Obstacle3D.LOG),
     SPIKE(Obstacle3D.SPIKE),
     BOULDER(Obstacle3D.BOULDER),
+    BLADE(Obstacle3D.BLADE),
     POWER_MAGNET(power = Power3D.MAGNET),
     POWER_SHIELD(power = Power3D.SHIELD),
     POWER_SPEED(power = Power3D.SPEED),
@@ -209,14 +211,25 @@ fun Rollo3DRunScreen(
     var happinessGain by remember(runKey) { mutableLongStateOf(0L) }
     val capsuleSpecies = remember(runKey) { mutableStateListOf<String>() }
     val cells = remember(runKey) { mutableStateListOf<Cell>() }
+    var sliding by remember(runKey) { mutableFloatStateOf(0f) }
+    var combo by remember(runKey) { mutableIntStateOf(0) }
+    var comboTimer by remember(runKey) { mutableFloatStateOf(0f) }
 
     fun jump() {
         if (finished || paused || jumpsLeft <= 0) return
         val mult = StatEffects.jumpMultiplier(petStats)
         velY = if (jumpsLeft == 2) 8.7f * mult else 7.9f * mult
         jumpsLeft -= 1
+        sliding = 0f
         puff = 1f
         SoundEngine.play(SoundEffect.CARE_PLAY)
+    }
+
+    fun slide() {
+        if (finished || paused) return
+        if (playerY > 0.05f) velY = -18f
+        sliding = 0.6f
+        SoundEngine.play(SoundEffect.UI_CLICK)
     }
 
     fun changeLane(direction: Int) {
@@ -258,6 +271,34 @@ fun Rollo3DRunScreen(
         }
     }
 
+    fun spawnCoinFormation(z: Float) {
+        val lane = Random.nextInt(-1, 2)
+        fun add(kind: CellKind, at: Float, height: Float) {
+            cells.add(Cell(kind, lane, z + at, y = height))
+        }
+        when (Random.nextInt(0, 4)) {
+            0 -> for (i in 0 until 5) {
+                add(
+                    if (i == 2 && Random.nextFloat() < 0.24f) CellKind.GEM else CellKind.COIN,
+                    i * 1.6f,
+                    if (Random.nextFloat() < 0.30f) 1.4f else 0.62f
+                )
+            }
+            1 -> for (i in 0 until 7) { // Arch
+                val t = i / 6f
+                add(if (i == 3) CellKind.GEM else CellKind.COIN, i * 1.3f, 0.62f + sin(t * PI.toFloat()) * 1.3f)
+            }
+            2 -> for (i in 0 until 8) { // Circle
+                val angle = i / 8f * 2f * PI.toFloat()
+                add(if (i == 0) CellKind.GEM else CellKind.COIN, 1.0f + cos(angle) * 0.85f, 1.2f + sin(angle) * 0.65f)
+            }
+            else -> for (i in 0 until 5) { // Tunnel, two rails
+                add(CellKind.COIN, i * 1.4f, 0.62f)
+                add(CellKind.COIN, i * 1.4f, 1.28f)
+            }
+        }
+    }
+
     fun spawnAhead() {
         while (nextCapsuleZ < distance + 78f) {
             cells.add(Cell(CellKind.CAPSULE, Random.nextInt(-1, 2), nextCapsuleZ, y = 1.5f))
@@ -275,20 +316,16 @@ fun Rollo3DRunScreen(
                     val care = CellKind.entries.filter { it.care != null }
                     cells.add(Cell(care.random(), Random.nextInt(-1, 2), z, y = 0.62f))
                 }
-                roll < 0.62f -> {
-                    val lane = Random.nextInt(-1, 2)
-                    val high = Random.nextFloat() < 0.30f
-                    for (i in 0 until 5) {
-                        val kind = if (i == 2 && Random.nextFloat() < 0.24f) CellKind.GEM else CellKind.COIN
-                        cells.add(Cell(kind, lane, z + i * 1.6f, y = if (high) 1.4f else 0.62f))
-                    }
-                }
+                roll < 0.62f -> spawnCoinFormation(z)
                 else -> {
                     val blocked = mutableSetOf<Int>()
                     val count = if (distance > 220f && Random.nextFloat() < 0.42f) 2 else 1
                     repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
                     val obstacles = CellKind.entries.filter { it.obstacle != null }
-                    blocked.forEach { lane -> cells.add(Cell(obstacles.random(), lane, z)) }
+                    blocked.forEach { lane ->
+                        val kind = obstacles.random()
+                        cells.add(Cell(kind, lane, z, y = if (kind == CellKind.BLADE) 1.15f else 0.62f))
+                    }
                 }
             }
             nextSpawnZ = z + 12f + Random.nextFloat() * 6f
@@ -325,6 +362,11 @@ fun Rollo3DRunScreen(
         if (speedTimer > 0f) speedTimer = (speedTimer - dt).coerceAtLeast(0f)
         if (invincibleTimer > 0f) invincibleTimer = (invincibleTimer - dt).coerceAtLeast(0f)
         if (statusTimer > 0f) statusTimer = (statusTimer - dt).coerceAtLeast(0f)
+        if (sliding > 0f) sliding = (sliding - dt).coerceAtLeast(0f)
+        if (comboTimer > 0f) {
+            comboTimer = (comboTimer - dt).coerceAtLeast(0f)
+            if (comboTimer == 0f) combo = 0
+        }
 
         score = distance.toLong() * 4L + coins * 15L
         spawnAhead()
@@ -396,17 +438,26 @@ fun Rollo3DRunScreen(
                     val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
                     if (laneHit && heightHit && abs(z) < 1.15f) {
                         cell.resolved = true
-                        val gain = if (cell.kind == CellKind.GEM) 5L else 1L
+                        combo += 1
+                        comboTimer = 2.4f
+                        val multiplier = 1L + (combo / 10).coerceAtMost(4)
+                        val gain = (if (cell.kind == CellKind.GEM) 5L else 1L) * multiplier
                         coins += gain
                         score += gain * 15L
+                        if (combo % 10 == 0 && multiplier > 1L) {
+                            status = "COMBO x$multiplier"
+                            statusTimer = 1.4f
+                        }
                         SoundEngine.play(SoundEffect.COIN_PICKUP)
                     }
                 }
                 !cell.resolved &&
                     cell.lane == playerLane &&
                     abs(z) < 0.95f &&
-                    playerY < obstacle.height -> {
+                    (if (cell.kind == CellKind.BLADE) sliding <= 0.02f && playerY < 1.3f else playerY < obstacle.height) -> {
                     cell.resolved = true
+                    combo = 0
+                    comboTimer = 0f
                     if (invincibleTimer > 0f) {
                         puff = 1f
                     } else if (shieldReady) {
@@ -483,6 +534,7 @@ fun Rollo3DRunScreen(
                         when {
                             abs(dx) > 46f && abs(dx) > abs(dy) -> changeLane(if (dx > 0f) 1 else -1)
                             dy < -46f -> jump()
+                            dy > 46f -> slide()
                             abs(dx) < 26f && abs(dy) < 26f -> jump()
                         }
                     }
@@ -646,7 +698,9 @@ fun Rollo3DRunScreen(
             }
 
             // Obstacles built from 3D boxes and pyramids
-            val near = cells.filter { it.kind.obstacle != null && it.kind != CellKind.BOULDER }
+            val near = cells.filter {
+                it.kind.obstacle != null && it.kind != CellKind.BOULDER && it.kind != CellKind.BLADE
+            }
             near.forEach { cell ->
                 val z = cell.worldZ - distance
                 if (z < -0.8f || z > 70f) return@forEach
@@ -749,7 +803,9 @@ fun Rollo3DRunScreen(
             }
 
             // Coins, gems, power-ups and boulders, far to near
-            val drawable = cells.filter { it.kind.obstacle == null || it.kind == CellKind.BOULDER }
+            val drawable = cells.filter {
+                it.kind.obstacle == null || it.kind == CellKind.BOULDER || it.kind == CellKind.BLADE
+            }
                 .sortedByDescending { it.worldZ }
             drawable.forEach { cell ->
                 val z = cell.worldZ - distance
@@ -850,6 +906,20 @@ fun Rollo3DRunScreen(
                             style = Stroke(width = 2.5f)
                         )
                     }
+                    CellKind.BLADE -> {
+                        val r = (p.scale * 0.62f).coerceAtLeast(4f)
+                        val angle = (distance * 260f + cell.worldZ * 40f) * (PI.toFloat() / 180f)
+                        val hx = cos(angle) * r
+                        val hy = sin(angle) * r * 0.42f
+                        drawLine(
+                            Color(0xFF94A3B8),
+                            Offset(p.x - hx, p.y - hy),
+                            Offset(p.x + hx, p.y + hy),
+                            strokeWidth = (r * 0.2f).coerceAtLeast(3f),
+                            cap = StrokeCap.Round
+                        )
+                        drawCircle(Color(0xFF475569), (r * 0.16f).coerceAtLeast(2f), Offset(p.x, p.y))
+                    }
                     else -> {
                         val power = cell.kind.power ?: return@forEach
                         val r = (p.scale * 0.34f).coerceAtLeast(3f)
@@ -884,10 +954,12 @@ fun Rollo3DRunScreen(
             }
 
             // The Puffle itself
-            val bounce = if (playerY <= 0.01f) abs(sin(bounceClock * 7f)) * 0.05f else 0f
-            val center = project(playerX, groundHere + playerY + 0.38f + bounce, 0f)
+            val slidingNow = sliding > 0f && playerY <= 0.05f
+            val bounce = if (playerY <= 0.01f && !slidingNow) abs(sin(bounceClock * 7f)) * 0.05f else 0f
+            val center = project(playerX, groundHere + playerY + (if (slidingNow) 0.24f else 0.38f) + bounce, 0f)
             if (center != null) {
                 val r = (center.scale * 0.38f).coerceAtLeast(10f)
+                val squash = if (slidingNow) 0.7f else 1f
                 val c = Offset(center.x, center.y)
 
                 val ground = project(playerX, groundHere, 0f)
@@ -904,20 +976,20 @@ fun Rollo3DRunScreen(
                     drawCircle(Color.White.copy(alpha = 0.18f), r * 1.2f, Offset(c.x - r * 0.6f, c.y + r * 0.1f))
                 }
 
-                drawCircle(
+                drawOval(
                     brush = Brush.radialGradient(
                         colors = listOf(Color(0xFFBFDBFE), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
                         center = Offset(c.x - r * 0.32f, c.y - r * 0.36f),
                         radius = r * 1.35f
                     ),
-                    radius = r,
-                    center = c
+                    topLeft = Offset(c.x - r, c.y - r * squash),
+                    size = Size(r * 2f, r * 2f * squash)
                 )
                 drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.5f), r * 0.55f, Offset(c.x - r * 0.05f, c.y + r * 0.36f))
 
                 val eyeRoll = rollAngle * (PI.toFloat() / 180f)
                 val eyeDx = r * 0.36f
-                val eyeDy = -r * 0.16f
+                val eyeDy = -r * 0.16f * squash
                 val eyeR = r * 0.30f
                 for (side in listOf(-1f, 1f)) {
                     val ex = c.x + side * eyeDx
@@ -1045,11 +1117,12 @@ fun Rollo3DRunScreen(
                 )
             }
 
-            if (magnetTimer > 0f || speedTimer > 0f || invincibleTimer > 0f || shieldReady) {
+            if (magnetTimer > 0f || speedTimer > 0f || invincibleTimer > 0f || shieldReady || combo >= 10) {
                 Row(
                     modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    if (combo >= 10) hudChip("COMBO x${1 + (combo / 10).coerceAtMost(4)}", Color(0xFFFDE047))
                     if (magnetTimer > 0f) hudChip("MAGNET ${magnetTimer.toInt()}s", CyanPulse)
                     if (speedTimer > 0f) hudChip("SPEED ${speedTimer.toInt()}s", Color(0xFFF472B6))
                     if (invincibleTimer > 0f) hudChip("STAR ${invincibleTimer.toInt()}s", GoldCoin)
@@ -1073,7 +1146,7 @@ fun Rollo3DRunScreen(
 
             if (distance < 45f && !finished) {
                 Text(
-                    text = "Swipe left / right to switch lanes · tap to jump (double jump!)",
+                    text = "Swipe left / right to switch lanes · up to jump (double jump!) · down to slide",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier
