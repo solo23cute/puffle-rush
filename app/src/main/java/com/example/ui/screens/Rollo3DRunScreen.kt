@@ -244,7 +244,7 @@ fun Rollo3DRunScreen(
     fun dash() {
         if (finished || paused || dashTimer > 0f) return
         if (!DashRules.isFull(dashMeter)) {
-            status = "DASH METER ${dashMeter.toInt()}%"
+            status = "BOOST METER ${dashMeter.toInt()}%"
             statusTimer = 1.2f
             return
         }
@@ -1371,12 +1371,11 @@ fun Rollo3DRunScreen(
                 )
             }
 
-            if (magnetTimer > 0f || speedTimer > 0f || invincibleTimer > 0f || shieldReady || combo >= 10) {
+            if (magnetTimer > 0f || speedTimer > 0f || invincibleTimer > 0f || shieldReady) {
                 Row(
                     modifier = Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (combo >= 10) hudChip("COMBO x${1 + (combo / 10).coerceAtMost(4)}", Color(0xFFFDE047))
                     if (magnetTimer > 0f) hudChip("MAGNET ${magnetTimer.toInt()}s", CyanPulse)
                     if (speedTimer > 0f) hudChip("SPEED ${speedTimer.toInt()}s", Color(0xFFF472B6))
                     if (invincibleTimer > 0f) hudChip("STAR ${invincibleTimer.toInt()}s", GoldCoin)
