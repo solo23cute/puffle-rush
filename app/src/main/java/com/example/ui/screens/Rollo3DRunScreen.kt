@@ -1486,7 +1486,7 @@ fun Rollo3DRunScreen(
                         height = 50.dp
                     )
                     Text(
-                        text = "Lobby",
+                        text = "Main Menu",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.8f),
@@ -1564,7 +1564,7 @@ fun Rollo3DRunScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Back to lobby",
+                            text = "Main Menu",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = TextSecondary,

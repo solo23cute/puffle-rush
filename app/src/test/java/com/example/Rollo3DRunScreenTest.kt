@@ -88,7 +88,7 @@ class Rollo3DRunScreenTest {
         // Pause again and leave, which must fire the exit callback exactly once.
         composeRule.onNodeWithTag("rollo3d_pause").performClick()
         composeRule.mainClock.advanceTimeBy(300)
-        composeRule.onNodeWithText("Lobby").performClick()
+        composeRule.onNodeWithText("Main Menu").performClick()
         composeRule.mainClock.advanceTimeBy(300)
 
         assertEquals(1, exits)
