@@ -72,7 +72,6 @@ import com.example.domain.GeneticsEngine
 import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
 import com.example.domain.RunRewards
-import com.example.domain.RunnerRules3D
 import com.example.domain.RunnerLanes
 import com.example.domain.StatEffects
 import com.example.domain.Terrain3D
@@ -131,7 +130,6 @@ private enum class CellKind(
     LOG(Obstacle3D.LOG),
     SPIKE(Obstacle3D.SPIKE),
     BOULDER(Obstacle3D.BOULDER),
-    BLADE(Obstacle3D.BLADE),
     BOSS_ORB,
     BOSS_SHOT,
     POWER_MAGNET(power = Power3D.MAGNET),
@@ -298,9 +296,6 @@ fun Rollo3DRunScreen(
     var happinessGain by remember(runKey) { mutableLongStateOf(0L) }
     val capsuleSpecies = remember(runKey) { mutableStateListOf<String>() }
     val cells = remember(runKey) { mutableStateListOf<Cell>() }
-    var sliding by remember(runKey) { mutableFloatStateOf(0f) }
-    var combo by remember(runKey) { mutableIntStateOf(0) }
-    var comboTimer by remember(runKey) { mutableFloatStateOf(0f) }
     var boss by remember(runKey) { mutableStateOf<BossFight?>(null) }
     var bossOrbTimer by remember(runKey) { mutableFloatStateOf(3.4f) }
     var bossShotTimer by remember(runKey) { mutableFloatStateOf(2.2f) }
@@ -382,23 +377,6 @@ fun Rollo3DRunScreen(
         jumpsLeft -= 1
         puff = 1f
         SoundEngine.play(SoundEffect.CARE_PLAY)
-    }
-
-    fun slide() {
-        if (finished || paused) return
-        if (playerY > 0.05f) {
-            velY = -30f
-            slamPending = true
-            sliding = RunnerRules3D.SLIDE_SECONDS
-            status = "GROUND SLAM"
-            statusTimer = 1.2f
-        } else {
-            sliding = RunnerRules3D.SLIDE_SECONDS
-            status = "ROLL"
-            statusTimer = 0.7f
-        }
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        SoundEngine.play(SoundEffect.UI_CLICK)
     }
 
     fun changeLane(direction: Int) {
@@ -490,10 +468,10 @@ fun Rollo3DRunScreen(
                     val blocked = mutableSetOf<Int>()
                     val count = if (distance > 220f && Random.nextFloat() < 0.42f) 2 else 1
                     repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
-                    val obstacles = CellKind.entries.filter { it.obstacle != null && it != CellKind.BLADE }
+                    val obstacles = CellKind.entries.filter { it.obstacle != null }
                     blocked.forEach { lane ->
                         val kind = obstacles.random()
-                        cells.add(Cell(kind, lane, z, y = if (kind == CellKind.BLADE) 1.15f else 0.62f))
+                        cells.add(Cell(kind, lane, z, y = 0.62f))
                     }
                 }
             }
@@ -538,17 +516,12 @@ fun Rollo3DRunScreen(
         if (speedTimer > 0f) speedTimer = (speedTimer - dt).coerceAtLeast(0f)
         if (invincibleTimer > 0f) invincibleTimer = (invincibleTimer - dt).coerceAtLeast(0f)
         if (statusTimer > 0f) statusTimer = (statusTimer - dt).coerceAtLeast(0f)
-        if (sliding > 0f) sliding = RunnerRules3D.slideTimerAfter(sliding, dt)
         if (dashTimer > 0f) dashTimer = (dashTimer - dt).coerceAtLeast(0f)
         tilt -= tilt * (dt * 9f).coerceAtMost(1f)
         if (abs(tilt) < 0.05f) tilt = 0f
         while (distance >= nextDashMile) {
             nextDashMile += DashRules.MILESTONE_METERS
             dashMeter = DashRules.gain(dashMeter, DashRules.MILESTONE_GAIN)
-        }
-        if (comboTimer > 0f) {
-            comboTimer = RunnerRules3D.comboTimerAfter(comboTimer, dt)
-            if (comboTimer == 0f) combo = 0
         }
 
         score = distance.toLong() * 4L + coins * 15L
@@ -620,8 +593,6 @@ fun Rollo3DRunScreen(
                             health = (health - 14).coerceAtLeast(0)
                             invuln = 0.8f
                             flash = 0.7f
-                            combo = RunnerRules3D.comboAfterDamage()
-                            comboTimer = 0f
                             SoundEngine.play(SoundEffect.UI_CANCEL)
                             if (health <= 0) endRun()
                         }
@@ -680,10 +651,8 @@ fun Rollo3DRunScreen(
                 !cell.resolved &&
                     cell.lane == playerLane &&
                     abs(z) < 0.95f &&
-                    (if (cell.kind == CellKind.BLADE) RunnerRules3D.bladeHits(sliding, playerY) else playerY < obstacle.height) -> {
+                    playerY < obstacle.height -> {
                     cell.resolved = true
-                    combo = RunnerRules3D.comboAfterDamage()
-                    comboTimer = 0f
                     if (dashTimer > 0f) {
                         coins += 2L
                         score += 80L
@@ -943,7 +912,7 @@ fun Rollo3DRunScreen(
 
             // Obstacles built from 3D boxes and pyramids
             val near = cells.filter {
-                it.kind.obstacle != null && it.kind != CellKind.BOULDER && it.kind != CellKind.BLADE
+                it.kind.obstacle != null && it.kind != CellKind.BOULDER
             }
             near.forEach { cell ->
                 val z = cell.worldZ - distance
@@ -1048,7 +1017,7 @@ fun Rollo3DRunScreen(
 
             // Coins, gems, power-ups and boulders, far to near
             val drawable = cells.filter {
-                it.kind.obstacle == null || it.kind == CellKind.BOULDER || it.kind == CellKind.BLADE
+                it.kind.obstacle == null || it.kind == CellKind.BOULDER
             }
                 .sortedByDescending { it.worldZ }
             drawable.forEach { cell ->
@@ -1162,20 +1131,7 @@ fun Rollo3DRunScreen(
                         drawCircle(Color(0xFFEF4444), r, Offset(p.x, p.y))
                         drawCircle(Color(0xFFFCA5A5), r * 0.35f, Offset(p.x - r * 0.25f, p.y - r * 0.25f))
                     }
-                    CellKind.BLADE -> {
-                        val r = (p.scale * 0.62f).coerceAtLeast(4f)
-                        val angle = (distance * 260f + cell.worldZ * 40f) * (PI.toFloat() / 180f)
-                        val hx = cos(angle) * r
-                        val hy = sin(angle) * r * 0.42f
-                        drawLine(
-                            Color(0xFF94A3B8),
-                            Offset(p.x - hx, p.y - hy),
-                            Offset(p.x + hx, p.y + hy),
-                            strokeWidth = (r * 0.2f).coerceAtLeast(3f),
-                            cap = StrokeCap.Round
-                        )
-                        drawCircle(Color(0xFF475569), (r * 0.16f).coerceAtLeast(2f), Offset(p.x, p.y))
-                    }
+    
                     else -> {
                         val power = cell.kind.power ?: return@forEach
                         val r = (p.scale * 0.34f).coerceAtLeast(3f)
@@ -1231,12 +1187,11 @@ fun Rollo3DRunScreen(
             }
 
             // The Puffle itself
-            val slidingNow = sliding > 0f && playerY <= 0.05f
-            val bounce = if (playerY <= 0.01f && !slidingNow) abs(sin(bounceClock * 7f)) * 0.05f else 0f
-            val center = project(playerX, groundHere + playerY + (if (slidingNow) 0.24f else 0.38f) + bounce, 0f)
+            val bounce = if (playerY <= 0.01f) abs(sin(bounceClock * 7f)) * 0.05f else 0f
+            val center = project(playerX, groundHere + playerY + 0.38f + bounce, 0f)
             if (center != null) {
                 val r = (center.scale * 0.38f).coerceAtLeast(10f)
-                val squash = if (slidingNow) 0.7f else 1f
+                val squash = 1f
                 val c = Offset(center.x, center.y)
 
                 val ground = project(playerX, groundHere, 0f)
