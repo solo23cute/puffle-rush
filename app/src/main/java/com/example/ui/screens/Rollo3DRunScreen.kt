@@ -76,6 +76,7 @@ import com.example.ui.theme.GoldCoin
 import com.example.ui.theme.MintGlow
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VioletPrism
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -96,7 +97,24 @@ private enum class Power3D(val label: String, val color: Color, val seconds: Flo
     STAR("INVINCIBLE", Color(0xFFFDE047), 6f)
 }
 
-private enum class CellKind(val obstacle: Obstacle3D? = null, val power: Power3D? = null) {
+private enum class Care3D(
+    val label: String,
+    val color: Color,
+    val hunger: Long = 0L,
+    val hygiene: Long = 0L,
+    val happiness: Long = 0L
+) {
+    BERRY("BERRY", Color(0xFFF87171), hunger = 12L),
+    BUBBLE("BUBBLE", Color(0xFF67E8F9), hygiene = 10L),
+    STAR("FUN STAR", Color(0xFFFDE047), happiness = 14L)
+}
+
+private enum class CellKind(
+    val obstacle: Obstacle3D? = null,
+    val power: Power3D? = null,
+    val care: Care3D? = null,
+    val isCapsule: Boolean = false
+) {
     COIN,
     GEM,
     ROCK(Obstacle3D.ROCK),
@@ -106,7 +124,11 @@ private enum class CellKind(val obstacle: Obstacle3D? = null, val power: Power3D
     POWER_MAGNET(power = Power3D.MAGNET),
     POWER_SHIELD(power = Power3D.SHIELD),
     POWER_SPEED(power = Power3D.SPEED),
-    POWER_STAR(power = Power3D.STAR);
+    POWER_STAR(power = Power3D.STAR),
+    CAPSULE(isCapsule = true),
+    CARE_BERRY(care = Care3D.BERRY),
+    CARE_BUBBLE(care = Care3D.BUBBLE),
+    CARE_STAR(care = Care3D.STAR);
 
     val isPickup: Boolean get() = obstacle == null
     val height: Float get() = obstacle?.height ?: 0f
@@ -130,7 +152,18 @@ fun Rollo3DRunScreen(
     petStats: PuffleStats,
     level: SanctuaryLevel,
     bestDistanceMeters: Long,
-    onBankRun: (distanceMeters: Long, score: Long, coinsCollected: Long) -> Unit,
+    onBankRun: (
+        distanceMeters: Long,
+        score: Long,
+        coinsCollected: Long,
+        hungerGain: Long,
+        hygieneGain: Long,
+        happinessGain: Long,
+        capsuleSpecies: List<String>
+    ) -> Unit,
+    onGateCleared: (SanctuaryLevel) -> Unit,
+    onSelectLevel: (Int) -> Unit,
+    pickCapsuleReward: () -> String,
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -167,6 +200,14 @@ fun Rollo3DRunScreen(
     var finished by remember(runKey) { mutableStateOf(false) }
     var banked by remember(runKey) { mutableStateOf(false) }
     var nextSpawnZ by remember(runKey) { mutableFloatStateOf(32f) }
+    var nextCapsuleZ by remember(runKey) { mutableFloatStateOf(150f) }
+    var nextGateMeters by remember(runKey) { mutableFloatStateOf(level.goalMeters.toFloat()) }
+    var stageLevelNumber by remember(runKey) { mutableIntStateOf(level.levelNumber) }
+    var gatesCleared by remember(runKey) { mutableIntStateOf(0) }
+    var hungerGain by remember(runKey) { mutableLongStateOf(0L) }
+    var hygieneGain by remember(runKey) { mutableLongStateOf(0L) }
+    var happinessGain by remember(runKey) { mutableLongStateOf(0L) }
+    val capsuleSpecies = remember(runKey) { mutableStateListOf<String>() }
     val cells = remember(runKey) { mutableStateListOf<Cell>() }
 
     fun jump() {
@@ -205,11 +246,23 @@ fun Rollo3DRunScreen(
         SoundEngine.play(SoundEffect.UI_CANCEL)
         if (!banked) {
             banked = true
-            onBankRun(distance.toLong(), score, coins)
+            onBankRun(
+                distance.toLong(),
+                score,
+                coins,
+                hungerGain,
+                hygieneGain,
+                happinessGain,
+                capsuleSpecies.toList()
+            )
         }
     }
 
     fun spawnAhead() {
+        while (nextCapsuleZ < distance + 78f) {
+            cells.add(Cell(CellKind.CAPSULE, Random.nextInt(-1, 2), nextCapsuleZ, y = 1.5f))
+            nextCapsuleZ += (160f - petStats.luck / 8f).coerceIn(110f, 160f)
+        }
         while (nextSpawnZ < distance + 78f) {
             val z = nextSpawnZ
             val roll = Random.nextFloat()
@@ -218,7 +271,11 @@ fun Rollo3DRunScreen(
                     val powers = CellKind.entries.filter { it.power != null }
                     cells.add(Cell(powers.random(), Random.nextInt(-1, 2), z, y = 1.15f))
                 }
-                roll < 0.58f -> {
+                roll < 0.27f -> {
+                    val care = CellKind.entries.filter { it.care != null }
+                    cells.add(Cell(care.random(), Random.nextInt(-1, 2), z, y = 0.62f))
+                }
+                roll < 0.62f -> {
                     val lane = Random.nextInt(-1, 2)
                     val high = Random.nextFloat() < 0.30f
                     for (i in 0 until 5) {
@@ -272,6 +329,24 @@ fun Rollo3DRunScreen(
         score = distance.toLong() * 4L + coins * 15L
         spawnAhead()
 
+        // End-of-level bounce gate: bank the reward, unlock the world and move the palette on.
+        if (distance >= nextGateMeters) {
+            val cleared = GameCatalog.getLevel(stageLevelNumber)
+            gatesCleared++
+            val reward = cleared.rewardCoins.coerceAtLeast(50L)
+            coins += reward
+            score += reward * 15L
+            health = (health + 15).coerceAtMost(MAX_HEALTH_3D)
+            onGateCleared(cleared)
+            SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
+            status = "LV.${cleared.levelNumber} GATE! +${reward}c · +15 HP"
+            statusTimer = 3f
+            val nextLevel = if (stageLevelNumber >= GameCatalog.sanctuaryLevels.size) 1 else stageLevelNumber + 1
+            stageLevelNumber = nextLevel
+            onSelectLevel(nextLevel)
+            nextGateMeters += GameCatalog.getLevel(nextLevel).goalMeters
+        }
+
         for (i in cells.indices.reversed()) {
             val cell = cells[i]
             val z = cell.worldZ - distance
@@ -283,6 +358,36 @@ fun Rollo3DRunScreen(
                         cell.resolved = true
                         applyPower(power)
                         SoundEngine.play(SoundEffect.UI_CONFIRM)
+                    }
+                }
+                cell.kind.isCapsule -> {
+                    if (cell.lane == playerLane && abs(z) < 1.1f && playerY + 0.6f > cell.y - 0.9f) {
+                        cell.resolved = true
+                        val reward = pickCapsuleReward()
+                        capsuleSpecies.add(reward)
+                        score += 300L
+                        status = "MYSTERY CAPSULE! ${GameCatalog.getSpecies(reward).name}"
+                        statusTimer = 2.6f
+                        SoundEngine.play(SoundEffect.UNLOCK_BELLS)
+                    }
+                }
+                cell.kind.care != null -> {
+                    if (cell.lane == playerLane && abs(z) < 1.0f && abs((playerY + 0.35f) - cell.y) < 1.1f) {
+                        val care = cell.kind.care
+                        cell.resolved = true
+                        hungerGain += care.hunger
+                        hygieneGain += care.hygiene
+                        happinessGain += care.happiness
+                        score += 60L
+                        status = "+${care.label} FOR THE PUFFLE"
+                        statusTimer = 1.8f
+                        SoundEngine.play(
+                            when (care) {
+                                Care3D.BERRY -> SoundEffect.CARE_FEED
+                                Care3D.BUBBLE -> SoundEffect.CARE_BATH
+                                Care3D.STAR -> SoundEffect.CARE_PLAY
+                            }
+                        )
                     }
                 }
                 obstacle == null -> {
@@ -576,6 +681,18 @@ fun Rollo3DRunScreen(
                 }
             }
 
+            // Bounce gate arch across the road
+            val gateZ = nextGateMeters - distance
+            if (gateZ in 4f..70f) {
+                val gateGround = Terrain3D.height(nextGateMeters)
+                val gateTop = Color(0xFFFDE047)
+                val gateSide = Color(0xFFCA8A04)
+                val gateFront = Color(0xFFEAB308)
+                addBox(-1.9f, gateZ, 0.16f, 2.7f, 0.16f, gateTop, gateSide, gateFront, gateGround, objectFaces)
+                addBox(1.9f, gateZ, 0.16f, 2.7f, 0.16f, gateTop, gateSide, gateFront, gateGround, objectFaces)
+                addBox(0f, gateZ, 3.96f, 0.16f, 0.16f, gateTop, gateSide, gateFront, gateGround + 2.54f, objectFaces)
+            }
+
             faces.sortByDescending { it.depth }
             paint(faces)
             objectFaces.sortByDescending { it.depth }
@@ -663,6 +780,52 @@ fun Rollo3DRunScreen(
                         }
                         drawPath(diamond, CyanPulse)
                         drawPath(diamond, Color.White.copy(alpha = 0.6f), style = Stroke(width = 2f))
+                    }
+                    CellKind.CAPSULE -> {
+                        val r = (p.scale * 0.34f).coerceAtLeast(3f)
+                        drawCircle(VioletPrism.copy(alpha = 0.25f), r * 1.9f, Offset(p.x, p.y))
+                        drawOval(
+                            VioletPrism,
+                            Offset(p.x - r * 0.7f, p.y - r),
+                            Size(r * 1.4f, r * 2f)
+                        )
+                        drawOval(
+                            Color.White.copy(alpha = 0.85f),
+                            Offset(p.x - r * 0.7f, p.y - r * 0.25f),
+                            Size(r * 1.4f, r * 0.5f)
+                        )
+                        drawCircle(Color(0xFFFDE047), r * 0.22f, Offset(p.x, p.y - r * 0.55f))
+                    }
+                    CellKind.CARE_BERRY -> {
+                        val r = (p.scale * 0.22f).coerceAtLeast(2f)
+                        drawCircle(Care3D.BERRY.color, r, Offset(p.x, p.y))
+                        drawCircle(Color.White.copy(alpha = 0.5f), r * 0.3f, Offset(p.x - r * 0.3f, p.y - r * 0.3f))
+                        drawLine(
+                            Color(0xFF4ADE80),
+                            Offset(p.x, p.y - r),
+                            Offset(p.x + r * 0.5f, p.y - r * 1.6f),
+                            strokeWidth = 3f
+                        )
+                    }
+                    CellKind.CARE_BUBBLE -> {
+                        val r = (p.scale * 0.26f).coerceAtLeast(2f)
+                        drawCircle(Care3D.BUBBLE.color.copy(alpha = 0.25f), r, Offset(p.x, p.y))
+                        drawCircle(Care3D.BUBBLE.color, r, Offset(p.x, p.y), style = Stroke(3f))
+                        drawCircle(Color.White.copy(alpha = 0.7f), r * 0.18f, Offset(p.x - r * 0.35f, p.y - r * 0.35f))
+                    }
+                    CellKind.CARE_STAR -> {
+                        val r = (p.scale * 0.28f).coerceAtLeast(2f)
+                        val star = Path()
+                        for (i in 0 until 10) {
+                            val angle = (-90f + i * 36f) * PI.toFloat() / 180f
+                            val radius = if (i % 2 == 0) r else r * 0.45f
+                            val sx = p.x + cos(angle) * radius
+                            val sy = p.y + sin(angle) * radius
+                            if (i == 0) star.moveTo(sx, sy) else star.lineTo(sx, sy)
+                        }
+                        star.close()
+                        drawPath(star, Care3D.STAR.color)
+                        drawPath(star, Color.White.copy(alpha = 0.5f), style = Stroke(2f))
                     }
                     CellKind.BOULDER -> {
                         val r = (p.scale * 0.55f).coerceAtLeast(4f)
@@ -805,7 +968,7 @@ fun Rollo3DRunScreen(
                         color = Color.White
                     )
                     Text(
-                        text = "${score} pts · ${activePet?.let { GameCatalog.getSpecies(it.speciesId).name } ?: "Puffle"}",
+                        text = "${score} pts · Gate ${(nextGateMeters - distance).toInt().coerceAtLeast(0)}m · ${activePet?.let { GameCatalog.getSpecies(it.speciesId).name } ?: "Puffle"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.82f)
                     )
@@ -988,10 +1151,25 @@ fun Rollo3DRunScreen(
                             color = TextPrimary
                         )
                         Text(
-                            text = "$score points · $coins coins collected",
+                            text = "$score points · $coins coins collected · $gatesCleared gates",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextSecondary
                         )
+                        if (hungerGain + hygieneGain + happinessGain > 0L) {
+                            Text(
+                                text = "Care: +$hungerGain food · +$hygieneGain clean · +$happinessGain fun",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MintGlow
+                            )
+                        }
+                        if (capsuleSpecies.isNotEmpty()) {
+                            val names = capsuleSpecies.distinct().joinToString { GameCatalog.getSpecies(it).name }
+                            Text(
+                                text = "Capsules: $names",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VioletPrism
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "+$earnedCoins coins banked (${RunRewards.distanceBonusCoins(distance.toLong())} distance bonus)",

@@ -384,13 +384,26 @@ fun RolloRushScreen(
     val todayModifier = remember { DailyModifier.forDay(todayDay) }
     var dailyDone by remember { mutableStateOf(progressStore.dailyDoneOn(todayDay)) }
 
+    fun pickCapsuleSpecies(): String {
+        val locked = GameCatalog.speciesList.filter { it.id !in profile.unlockedSpecies }
+        return if (locked.isNotEmpty()) locked.random().id else GameCatalog.speciesList.random().id
+    }
+
     /** 3D runs still feed the same wallet, career best and keeper XP as the 2.5D runs. */
-    fun bank3DRun(distanceMeters: Long, runScore: Long, runCoins: Long) {
+    fun bank3DRun(
+        distanceMeters: Long,
+        runScore: Long,
+        runCoins: Long,
+        hunger: Long,
+        hygiene: Long,
+        happiness: Long,
+        capsules: List<String>
+    ) {
         if (distanceMeters <= 0L) return
         val earned = RunRewards.coinsEarned(runCoins, distanceMeters)
         val xpGain = KeeperLevels.xpForRun(earned, distanceMeters, 0)
         keeperXp = progressStore.addKeeperXp(xpGain)
-        onRunCompleted(activePet, runScore, earned, 0L, 0L, 0L, emptyList())
+        onRunCompleted(activePet, runScore, earned, hunger, hygiene, happiness, capsules)
         val record = progressStore.recordRun(distanceMeters, runScore)
         bestDistance = record.bestDistanceMeters
         careerBestScore = record.bestScore
@@ -404,7 +417,12 @@ fun RolloRushScreen(
             petStats = petStats,
             level = currentLevel,
             bestDistanceMeters = bestDistance,
-            onBankRun = { runDistance, runScore, runCoins -> bank3DRun(runDistance, runScore, runCoins) },
+            onBankRun = { runDistance, runScore, runCoins, hunger, hygiene, happiness, capsules ->
+                bank3DRun(runDistance, runScore, runCoins, hunger, hygiene, happiness, capsules)
+            },
+            onGateCleared = { cleared -> onLevelCleared(cleared) },
+            onSelectLevel = { levelNumber -> onSelectLevel(levelNumber) },
+            pickCapsuleReward = { pickCapsuleSpecies() },
             onExit = {
                 in3DRun = false
                 hubPage = HubPage.HOME
@@ -472,10 +490,6 @@ fun RolloRushScreen(
         return (hillHeightPx(scroll, normX + eps) - hillHeightPx(scroll, normX - eps)) / (2f * eps)
     }
 
-    fun pickCapsuleSpecies(): String {
-        val locked = GameCatalog.speciesList.filter { it.id !in profile.unlockedSpecies }
-        return if (locked.isNotEmpty()) locked.random().id else GameCatalog.speciesList.random().id
-    }
 
     fun resetAndStart() {
         runnerState = RunnerState.RUNNING
