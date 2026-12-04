@@ -1,0 +1,383 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player sanctuary profile holding coins, research progress, unlocked species, unlocked outfits, discovered rare mutations, and Rollo Rush high scores.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current Puffle Coin balance earned from care tasks and Rollo Rush runs."
+        },
+        "researchPoints": {
+          "type": "integer",
+          "description": "Research points used to unlock new pet species in the Research Codex."
+        },
+        "bestRolloScore": {
+          "type": "integer",
+          "description": "Highest Rollo Rush score achieved."
+        },
+        "totalRuns": {
+          "type": "integer",
+          "description": "Total number of Rollo Rush runs completed."
+        },
+        "unlockedSpecies": {
+          "type": "array",
+          "description": "List of unlocked species IDs."
+        },
+        "unlockedOutfits": {
+          "type": "array",
+          "description": "List of purchased clothing, hat, and accessory IDs."
+        },
+        "discoveredMutations": {
+          "type": "array",
+          "description": "List of rare breeding combination mutations discovered by the player."
+        },
+        "starterSeeded": {
+          "type": "boolean",
+          "description": "Whether initial starter Puffles and wild egg were provisioned."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "coins",
+        "researchPoints",
+        "bestRolloScore",
+        "totalRuns",
+        "unlockedSpecies",
+        "unlockedOutfits",
+        "discoveredMutations",
+        "starterSeeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PetRecord": {
+      "title": "PetRecord",
+      "description": "A Puffle-style virtual pet with hidden genetics, finishes, mutations, abilities, care meters, and wardrobe.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Custom pet name."
+        },
+        "speciesId": {
+          "type": "string",
+          "description": "Species archetype identifier."
+        },
+        "lineageType": {
+          "type": "string",
+          "enum": ["PURE", "HYBRID", "TRIBRID"],
+          "description": "Lineage classification."
+        },
+        "generation": {
+          "type": "integer",
+          "description": "Breeding generation number."
+        },
+        "parentNames": {
+          "type": "array",
+          "description": "Names of parent pets."
+        },
+        "primaryColorHex": {
+          "type": "string",
+          "description": "Primary body hex color."
+        },
+        "secondaryColorHex": {
+          "type": "string",
+          "description": "Secondary crest/accent hex color."
+        },
+        "customTintHex": {
+          "type": "string",
+          "description": "Optional player-customized tint color."
+        },
+        "finishStyle": {
+          "type": "string",
+          "enum": ["MATTE", "GLOSSY", "METALLIC", "IRIDESCENT", "HOLOGRAPHIC", "CRYSTAL", "COSMIC", "SLIME_GLOW"],
+          "description": "Fortnite-sprite-inspired surface finish."
+        },
+        "animationStyle": {
+          "type": "string",
+          "enum": ["BOUNCY", "FLOATING", "HYPER_SPIN", "WOBBLE", "PULSE_AURA"],
+          "description": "Idle and movement animation style."
+        },
+        "eyeStyle": {
+          "type": "string",
+          "enum": ["STARRY", "SLEEPY", "CYBER_VISOR", "ANIME_SPARKLE", "FIERY", "DIZZY"],
+          "description": "Expressive eye style."
+        },
+        "physicalMutations": {
+          "type": "array",
+          "description": "Visible physical mutation traits."
+        },
+        "rareMutationId": {
+          "type": "string",
+          "description": "Optional rare breeding-combo mutation ID."
+        },
+        "dominantGenes": {
+          "type": "array",
+          "description": "Active dominant alleles."
+        },
+        "recessiveGenes": {
+          "type": "array",
+          "description": "Hidden recessive carrier alleles."
+        },
+        "mutationPotential": {
+          "type": "integer",
+          "description": "Genetic mutation potential (0-100)."
+        },
+        "abilities": {
+          "type": "array",
+          "description": "Active special abilities and powers."
+        },
+        "hunger": {
+          "type": "integer",
+          "description": "Hunger meter (0-100)."
+        },
+        "hygiene": {
+          "type": "integer",
+          "description": "Hygiene meter (0-100)."
+        },
+        "happiness": {
+          "type": "integer",
+          "description": "Happiness meter (0-100)."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Pet experience points."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Pet level."
+        },
+        "equippedHatId": {
+          "type": "string",
+          "description": "Equipped hat item ID or empty string."
+        },
+        "equippedOutfitId": {
+          "type": "string",
+          "description": "Equipped outfit item ID or empty string."
+        },
+        "equippedAccessoryId": {
+          "type": "string",
+          "description": "Equipped accessory item ID or empty string."
+        },
+        "customLoreNote": {
+          "type": "string",
+          "description": "Player-added lore memory note."
+        },
+        "favoriteFlag": {
+          "type": "boolean",
+          "description": "Whether pet is marked favorite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of pet creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last pet update."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "speciesId",
+        "lineageType",
+        "generation",
+        "parentNames",
+        "primaryColorHex",
+        "secondaryColorHex",
+        "finishStyle",
+        "animationStyle",
+        "eyeStyle",
+        "physicalMutations",
+        "dominantGenes",
+        "recessiveGenes",
+        "mutationPotential",
+        "abilities",
+        "hunger",
+        "hygiene",
+        "happiness",
+        "xp",
+        "level",
+        "equippedHatId",
+        "equippedOutfitId",
+        "equippedAccessoryId",
+        "customLoreNote",
+        "favoriteFlag",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EggRecord": {
+      "title": "EggRecord",
+      "description": "An incubating pet egg carrying pre-rolled inherited genetics until hatched.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase UID."
+        },
+        "eggName": {
+          "type": "string",
+          "description": "Display label for the egg."
+        },
+        "eggType": {
+          "type": "string",
+          "enum": ["WILD", "RESEARCH", "HYBRID_BREED", "TRIBRID_BREED"],
+          "description": "Origin type of egg."
+        },
+        "previewSpeciesId": {
+          "type": "string",
+          "description": "Resulting species ID."
+        },
+        "lineageType": {
+          "type": "string",
+          "enum": ["PURE", "HYBRID", "TRIBRID"],
+          "description": "Lineage classification."
+        },
+        "generation": {
+          "type": "integer",
+          "description": "Resulting generation number."
+        },
+        "parentNames": {
+          "type": "array",
+          "description": "Parent pet names."
+        },
+        "primaryColorHex": {
+          "type": "string",
+          "description": "Primary hex color."
+        },
+        "secondaryColorHex": {
+          "type": "string",
+          "description": "Secondary hex color."
+        },
+        "finishStyle": {
+          "type": "string",
+          "enum": ["MATTE", "GLOSSY", "METALLIC", "IRIDESCENT", "HOLOGRAPHIC", "CRYSTAL", "COSMIC", "SLIME_GLOW"],
+          "description": "Surface finish."
+        },
+        "animationStyle": {
+          "type": "string",
+          "enum": ["BOUNCY", "FLOATING", "HYPER_SPIN", "WOBBLE", "PULSE_AURA"],
+          "description": "Animation style."
+        },
+        "eyeStyle": {
+          "type": "string",
+          "enum": ["STARRY", "SLEEPY", "CYBER_VISOR", "ANIME_SPARKLE", "FIERY", "DIZZY"],
+          "description": "Eye style."
+        },
+        "physicalMutations": {
+          "type": "array",
+          "description": "Inherited physical mutations."
+        },
+        "rareMutationId": {
+          "type": "string",
+          "description": "Optional rare breeding-combo mutation ID."
+        },
+        "dominantGenes": {
+          "type": "array",
+          "description": "Dominant alleles."
+        },
+        "recessiveGenes": {
+          "type": "array",
+          "description": "Recessive alleles."
+        },
+        "mutationPotential": {
+          "type": "integer",
+          "description": "Mutation potential (0-100)."
+        },
+        "abilities": {
+          "type": "array",
+          "description": "Inherited abilities."
+        },
+        "tapsRemaining": {
+          "type": "integer",
+          "description": "Incubator taps left before hatching."
+        },
+        "hatchReadyFlag": {
+          "type": "boolean",
+          "description": "Whether egg is ready to hatch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of egg creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "userId",
+        "eggName",
+        "eggType",
+        "previewSpeciesId",
+        "lineageType",
+        "generation",
+        "parentNames",
+        "primaryColorHex",
+        "secondaryColorHex",
+        "finishStyle",
+        "animationStyle",
+        "eyeStyle",
+        "physicalMutations",
+        "dominantGenes",
+        "recessiveGenes",
+        "mutationPotential",
+        "abilities",
+        "tapsRemaining",
+        "hatchReadyFlag",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Player sanctuary profile and progression."
+    },
+    "/users/{userId}/pets/{petId}": {
+      "schema": {
+        "$ref": "#/entities/PetRecord"
+      },
+      "description": "User-owned Puffle pets with genetics, finishes, mutations, and care stats."
+    },
+    "/users/{userId}/eggs/{eggId}": {
+      "schema": {
+        "$ref": "#/entities/EggRecord"
+      },
+      "description": "Incubating eggs waiting to hatch into user pets."
+    }
+  }
+}

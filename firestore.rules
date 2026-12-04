@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHex(val) {
+      return val is string && val.size() == 7 && val.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidStringList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidFinish(val) {
+      return val in ['MATTE', 'GLOSSY', 'METALLIC', 'IRIDESCENT', 'HOLOGRAPHIC', 'CRYSTAL', 'COSMIC', 'SLIME_GLOW'];
+    }
+
+    function isValidAnimation(val) {
+      return val in ['BOUNCY', 'FLOATING', 'HYPER_SPIN', 'WOBBLE', 'PULSE_AURA'];
+    }
+
+    function isValidEyeStyle(val) {
+      return val in ['STARRY', 'SLEEPY', 'CYBER_VISOR', 'ANIME_SPARKLE', 'FIERY', 'DIZZY'];
+    }
+
+    function isValidLineage(val) {
+      return val in ['PURE', 'HYBRID', 'TRIBRID'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.coins is int && data.coins >= 0 && data.coins <= 1000000000 &&
+             data.researchPoints is int && data.researchPoints >= 0 && data.researchPoints <= 1000000 &&
+             data.bestRolloScore is int && data.bestRolloScore >= 0 && data.bestRolloScore <= 1000000000 &&
+             data.totalRuns is int && data.totalRuns >= 0 && data.totalRuns <= 1000000 &&
+             isValidStringList(data.unlockedSpecies, 40) &&
+             isValidStringList(data.unlockedOutfits, 60) &&
+             isValidStringList(data.discoveredMutations, 60) &&
+             data.starterSeeded is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPetRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
+             data.speciesId is string && data.speciesId.size() >= 1 && data.speciesId.size() <= 40 &&
+             isValidLineage(data.lineageType) &&
+             data.generation is int && data.generation >= 1 && data.generation <= 999 &&
+             isValidStringList(data.parentNames, 4) &&
+             isValidHex(data.primaryColorHex) &&
+             isValidHex(data.secondaryColorHex) &&
+             (!('customTintHex' in data) || isValidHex(data.customTintHex)) &&
+             isValidFinish(data.finishStyle) &&
+             isValidAnimation(data.animationStyle) &&
+             isValidEyeStyle(data.eyeStyle) &&
+             isValidStringList(data.physicalMutations, 6) &&
+             (!('rareMutationId' in data) || (data.rareMutationId is string && data.rareMutationId.size() >= 1 && data.rareMutationId.size() <= 40)) &&
+             isValidStringList(data.dominantGenes, 8) &&
+             isValidStringList(data.recessiveGenes, 8) &&
+             data.mutationPotential is int && data.mutationPotential >= 0 && data.mutationPotential <= 100 &&
+             isValidStringList(data.abilities, 6) &&
+             data.hunger is int && data.hunger >= 0 && data.hunger <= 100 &&
+             data.hygiene is int && data.hygiene >= 0 && data.hygiene <= 100 &&
+             data.happiness is int && data.happiness >= 0 && data.happiness <= 100 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 100000 &&
+             data.level is int && data.level >= 1 && data.level <= 100 &&
+             data.equippedHatId is string && data.equippedHatId.size() <= 40 &&
+             data.equippedOutfitId is string && data.equippedOutfitId.size() <= 40 &&
+             data.equippedAccessoryId is string && data.equippedAccessoryId.size() <= 40 &&
+             data.customLoreNote is string && data.customLoreNote.size() <= 200 &&
+             data.favoriteFlag is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEggRecord(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.eggName is string && data.eggName.size() >= 1 && data.eggName.size() <= 40 &&
+             data.eggType in ['WILD', 'RESEARCH', 'HYBRID_BREED', 'TRIBRID_BREED'] &&
+             data.previewSpeciesId is string && data.previewSpeciesId.size() >= 1 && data.previewSpeciesId.size() <= 40 &&
+             isValidLineage(data.lineageType) &&
+             data.generation is int && data.generation >= 1 && data.generation <= 999 &&
+             isValidStringList(data.parentNames, 4) &&
+             isValidHex(data.primaryColorHex) &&
+             isValidHex(data.secondaryColorHex) &&
+             isValidFinish(data.finishStyle) &&
+             isValidAnimation(data.animationStyle) &&
+             isValidEyeStyle(data.eyeStyle) &&
+             isValidStringList(data.physicalMutations, 6) &&
+             (!('rareMutationId' in data) || (data.rareMutationId is string && data.rareMutationId.size() >= 1 && data.rareMutationId.size() <= 40)) &&
+             isValidStringList(data.dominantGenes, 8) &&
+             isValidStringList(data.recessiveGenes, 8) &&
+             data.mutationPotential is int && data.mutationPotential >= 0 && data.mutationPotential <= 100 &&
+             isValidStringList(data.abilities, 6) &&
+             data.tapsRemaining is int && data.tapsRemaining >= 0 && data.tapsRemaining <= 20 &&
+             data.hatchReadyFlag is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'coins', 'researchPoints',
+                         'bestRolloScore', 'totalRuns', 'unlockedSpecies',
+                         'unlockedOutfits', 'discoveredMutations', 'starterSeeded',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'coins', 'researchPoints',
+                         'bestRolloScore', 'totalRuns', 'unlockedSpecies',
+                         'unlockedOutfits', 'discoveredMutations', 'starterSeeded',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Economy and Rollo Rush run rewards
+                         incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'researchPoints', 'bestRolloScore', 'totalRuns', 'updatedAt']) ||
+                         // Action: Research, wardrobe purchases, and discovered mutations
+                         incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'researchPoints', 'unlockedSpecies', 'unlockedOutfits', 'discoveredMutations', 'updatedAt']) ||
+                         // Action: Initial profile setup
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'starterSeeded', 'updatedAt'])
+                       );
+
+      allow delete: if false;
+
+      match /pets/{petId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(petId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(petId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'speciesId', 'lineageType', 'generation',
+                           'parentNames', 'primaryColorHex', 'secondaryColorHex',
+                           'finishStyle', 'animationStyle', 'eyeStyle',
+                           'physicalMutations', 'dominantGenes', 'recessiveGenes',
+                           'mutationPotential', 'abilities', 'hunger', 'hygiene',
+                           'happiness', 'xp', 'level', 'equippedHatId',
+                           'equippedOutfitId', 'equippedAccessoryId', 'customLoreNote',
+                           'favoriteFlag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'speciesId', 'lineageType', 'generation',
+                           'parentNames', 'primaryColorHex', 'secondaryColorHex',
+                           'customTintHex', 'finishStyle', 'animationStyle', 'eyeStyle',
+                           'physicalMutations', 'rareMutationId', 'dominantGenes',
+                           'recessiveGenes', 'mutationPotential', 'abilities',
+                           'hunger', 'hygiene', 'happiness', 'xp', 'level',
+                           'equippedHatId', 'equippedOutfitId', 'equippedAccessoryId',
+                           'customLoreNote', 'favoriteFlag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPetRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(petId) &&
+                         isValidPetRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Care interaction (feed, clean, play, XP)
+                           incoming().diff(existing()).affectedKeys().hasOnly(['hunger', 'hygiene', 'happiness', 'xp', 'level', 'updatedAt']) ||
+                           // Action: Customize colors, style, wardrobe, lore note, favorite
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'primaryColorHex', 'secondaryColorHex', 'customTintHex',
+                             'finishStyle', 'animationStyle', 'eyeStyle',
+                             'equippedHatId', 'equippedOutfitId', 'equippedAccessoryId',
+                             'customLoreNote', 'favoriteFlag', 'updatedAt'
+                           ]) ||
+                           // Action: Add or train abilities
+                           incoming().diff(existing()).affectedKeys().hasOnly(['abilities', 'xp', 'level', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(petId);
+      }
+
+      match /eggs/{eggId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(eggId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(eggId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'eggName', 'eggType', 'previewSpeciesId',
+                           'lineageType', 'generation', 'parentNames',
+                           'primaryColorHex', 'secondaryColorHex', 'finishStyle',
+                           'animationStyle', 'eyeStyle', 'physicalMutations',
+                           'dominantGenes', 'recessiveGenes', 'mutationPotential',
+                           'abilities', 'tapsRemaining', 'hatchReadyFlag',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'eggName', 'eggType', 'previewSpeciesId',
+                           'lineageType', 'generation', 'parentNames',
+                           'primaryColorHex', 'secondaryColorHex', 'finishStyle',
+                           'animationStyle', 'eyeStyle', 'physicalMutations',
+                           'rareMutationId', 'dominantGenes', 'recessiveGenes',
+                           'mutationPotential', 'abilities', 'tapsRemaining',
+                           'hatchReadyFlag', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEggRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(eggId) &&
+                         isValidEggRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tapsRemaining', 'hatchReadyFlag', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(eggId);
+      }
+    }
+  }
+}

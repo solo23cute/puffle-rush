@@ -1,0 +1,6 @@
+{
+  "name": "Puffle Rush",
+  "description": "Puffle-inspired virtual pet simulator with inherited genetics, mutations, finishes, outfits, research tree, lore, and Rollo Rush arcade runs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
