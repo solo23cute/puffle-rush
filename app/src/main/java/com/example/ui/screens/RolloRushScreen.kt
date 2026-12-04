@@ -1,20 +1,19 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,33 +29,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.LocalDrink
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -64,7 +53,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -85,7 +72,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -108,10 +94,16 @@ import com.example.domain.PowerUpKind
 import com.example.domain.PowerUpSpawner
 import com.example.domain.PowerUpTimers
 import com.example.domain.TrailStyle
+import com.example.ui.PuffleTab
 import com.example.ui.components.BurstStyle
+import com.example.ui.components.GamePanel
+import com.example.ui.components.GamePrimaryButton
 import com.example.ui.components.ParticleBus
 import com.example.ui.components.PuffleAvatarCanvas
+import com.example.ui.components.biomeAccent
+import com.example.ui.components.idleBob
 import com.example.ui.components.rememberSelectedTrail
+import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.CoralPop
 import com.example.ui.theme.CyanPulse
 import com.example.ui.theme.GoldCoin
@@ -127,6 +119,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private enum class RunnerState { READY, RUNNING, FINISHED }
+
+/** Between-run destinations: the lobby, the world map and the shop are each their own page. */
+private enum class HubPage { HOME, WORLDS, SHOP }
 
 private enum class PickupKind {
     COIN,
@@ -229,6 +224,7 @@ fun RolloRushScreen(
     ) -> Unit,
     onEnterSanctuary: () -> Unit = {},
     onOpenShop: (() -> Unit)? = null,
+    onOpenKeeperTab: ((PuffleTab) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (activePet == null) {
@@ -269,6 +265,7 @@ fun RolloRushScreen(
     val petWellCaredFor = puffleState.hunger >= 50L && puffleState.hygiene >= 50L && puffleState.happiness >= 50L
 
     var runnerState by remember { mutableStateOf(RunnerState.READY) }
+    var hubPage by remember { mutableStateOf(HubPage.HOME) }
     var stageLevelNumber by remember(currentLevel.levelNumber) { mutableIntStateOf(currentLevel.levelNumber) }
     var endlessLap by remember { mutableIntStateOf(1) }
     var levelStartMeters by remember(currentLevel.levelNumber) { mutableLongStateOf(0L) }
@@ -324,7 +321,6 @@ fun RolloRushScreen(
     var reduceMotion by remember { mutableStateOf(progressStore.reduceMotion) }
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
     var tipsSeen by remember { mutableStateOf(progressStore.tipsSeen) }
-    var showOrbGuide by remember { mutableStateOf(false) }
 
     LaunchedEffect(reduceMotion) { ParticleBus.motionEnabled = !reduceMotion }
     LaunchedEffect(bestDistance) {
@@ -1053,6 +1049,89 @@ fun RolloRushScreen(
         }
     }
 
+    fun backToLobby(page: HubPage = HubPage.HOME) {
+        SoundEngine.play(SoundEffect.UI_CLICK)
+        runnerState = RunnerState.READY
+        hubPage = page
+    }
+
+    // Between runs the game steps out of the way: lobby, world map and shop are full pages.
+    if (runnerState == RunnerState.READY) {
+        BackHandler(enabled = hubPage != HubPage.HOME) { backToLobby() }
+        when (hubPage) {
+            HubPage.HOME -> RolloLobbyScreen(
+                profile = profile,
+                pets = pets,
+                activePet = activePet,
+                puffleState = puffleState,
+                currentLevel = currentLevel,
+                clearedLevels = clearedLevels,
+                bestDistanceMeters = bestDistance,
+                bestScore = careerBestScore,
+                totalRuns = totalRuns,
+                selectedTrail = selectedTrail,
+                dailyModifier = todayModifier,
+                dailyDone = dailyDone,
+                reduceMotion = reduceMotion,
+                hapticsEnabled = hapticsEnabled,
+                tipsSeen = tipsSeen,
+                petWellCaredFor = petWellCaredFor,
+                onPlay = { resetAndStart() },
+                onOpenWorlds = {
+                    SoundEngine.play(SoundEffect.UI_CLICK)
+                    hubPage = HubPage.WORLDS
+                },
+                onOpenShop = {
+                    SoundEngine.play(SoundEffect.UI_CLICK)
+                    hubPage = HubPage.SHOP
+                },
+                onOpenKeeper = {
+                    SoundEngine.play(SoundEffect.DASH_BURST)
+                    (onOpenShop ?: onEnterSanctuary)()
+                },
+                onSelectPet = onSelectPet,
+                onCareAction = onCareAction,
+                onToggleReduceMotion = {
+                    reduceMotion = it
+                    progressStore.reduceMotion = it
+                },
+                onToggleHaptics = {
+                    hapticsEnabled = it
+                    progressStore.hapticsEnabled = it
+                },
+                onDismissTips = {
+                    tipsSeen = true
+                    progressStore.tipsSeen = true
+                }
+            )
+            HubPage.WORLDS -> RolloWorldMapScreen(
+                levels = GameCatalog.sanctuaryLevels,
+                selectedLevel = currentLevel,
+                clearedLevels = clearedLevels,
+                bestDistanceMeters = bestDistance,
+                activePet = activePet,
+                onSelectLevel = onSelectLevel,
+                onPlay = { resetAndStart() },
+                onBack = { backToLobby() }
+            )
+            HubPage.SHOP -> RolloShopScreen(
+                profile = profile,
+                activePet = activePet,
+                puffleState = puffleState,
+                activeJuices = activeJuices,
+                selectedTrail = selectedTrail,
+                bestDistanceMeters = bestDistance,
+                onTogglePowerJuice = onTogglePowerJuice,
+                onSelectTrail = { selectedTrail = it },
+                onCrackMysteryCapsule = onCrackMysteryCapsule,
+                onCareAction = { action -> onCareAction(activePet, action) },
+                onOpenKeeperTab = onOpenKeeperTab,
+                onBack = { backToLobby() }
+            )
+        }
+        return
+    }
+
     val spanMeters = (nextLevelGoalMeters - levelStartMeters).coerceAtLeast(1L)
     val metersToGate = (nextLevelGoalMeters - distanceMeters).coerceIn(0L, spanMeters)
     val levelGateProgress = (1f - metersToGate.toFloat() / spanMeters.toFloat()).coerceIn(0f, 1f)
@@ -1095,146 +1174,82 @@ fun RolloRushScreen(
                 }
             }
 
-            // Inline Rollo Care + Level Picker + Power Juices + Capsule Unlocks (when not mid-roll)
-            if (runnerState != RunnerState.RUNNING) {
-                Spacer(Modifier.height(6.dp))
-                // Meta content is capped so the arena keeps most of a small phone: the hub
-                // scrolls inside this band instead of squeezing the playfield to nothing.
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.42f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                lastRunSummary?.let { summary ->
-                    RolloRunSummaryCard(summary)
-                }
-                RolloCareerStrip(
-                    bestDistanceMeters = bestDistance,
-                    bestScore = careerBestScore,
-                    totalRuns = totalRuns,
-                    dailyModifier = todayModifier,
-                    dailyDone = dailyDone,
-                    reduceMotion = reduceMotion,
-                    hapticsEnabled = hapticsEnabled,
-                    tipsSeen = tipsSeen,
-                    onToggleReduceMotion = {
-                        reduceMotion = it
-                        progressStore.reduceMotion = it
-                    },
-                    onToggleHaptics = {
-                        hapticsEnabled = it
-                        progressStore.hapticsEnabled = it
-                    },
-                    onDismissTips = {
-                        tipsSeen = true
-                        progressStore.tipsSeen = true
-                    },
-                    onOpenOrbGuide = { showOrbGuide = true }
+            // Live Fever + Endless End-of-Level Bounce Gate Tracker during Run
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (feverTimer > 0f) "FEVER 3x!" else "FEVER",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (feverTimer > 0f) GoldCoin else VioletPrism
                 )
-                if (showOrbGuide) {
-                    OrbGuideDialog(onDismiss = { showOrbGuide = false })
-                }
-                RolloHubCareAndUnlockStrip(
-                    profile = profile,
-                    pets = pets,
-                    activePet = activePet,
-                    puffleState = puffleState,
-                    petWellCaredFor = petWellCaredFor,
-                    currentLevel = currentLevel,
-                    clearedLevels = clearedLevels,
-                    activeJuices = activeJuices,
-                    onSelectLevel = onSelectLevel,
-                    onTogglePowerJuice = onTogglePowerJuice,
-                    selectedTrail = selectedTrail,
-                    bestDistance = bestDistance,
-                    onSelectTrail = { selectedTrail = it },
-                    onSelectPet = onSelectPet,
-                    onCareAction = onCareAction,
-                    onCrackMysteryCapsule = onCrackMysteryCapsule,
-                    onEnterSanctuary = onEnterSanctuary,
-                    onOpenShop = onOpenShop
-                )
-                }
-            } else {
-                // Live Fever + Endless End-of-Level Bounce Gate Tracker during Run
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (feverTimer > 0f) "FEVER 3x!" else "FEVER",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (feverTimer > 0f) GoldCoin else VioletPrism
-                    )
-                    LinearProgressIndicator(
-                        progress = { if (feverTimer > 0f) (feverTimer / 6.0f).coerceIn(0f, 1f) else feverCharge.coerceIn(0f, 1f) },
-                        color = if (feverTimer > 0f) GoldCoin else VioletPrism,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    )
-                    Text(
-                        text = "${"%.1f".format(rollMomentum)}x",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (rollMomentum >= 1.5f) GoldCoin else MintGlow
-                    )
-                    Surface(
-                        color = currentZone.ridgeAccent.copy(alpha = 0.25f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = "Lv.${stageLevel.levelNumber} Gate ${metersToGate}m",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
                 LinearProgressIndicator(
-                    progress = { levelGateProgress },
-                    color = currentZone.ridgeAccent,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
+                    progress = { if (feverTimer > 0f) (feverTimer / 6.0f).coerceIn(0f, 1f) else feverCharge.coerceIn(0f, 1f) },
+                    color = if (feverTimer > 0f) GoldCoin else VioletPrism,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
                 )
-                if (activePowerUps.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(activePowerUps, key = { it.name }) { powerKind ->
-                            val pCol = Color(GeneticsEngine.parseHexSafe(powerKind.accentHex))
-                            Surface(
-                                color = pCol.copy(alpha = 0.22f),
-                                border = BorderStroke(1.dp, pCol.copy(alpha = 0.7f)),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.testTag("rollo_powerup_${powerKind.name.lowercase()}")
+                Text(
+                    text = "${"%.1f".format(rollMomentum)}x",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (rollMomentum >= 1.5f) GoldCoin else MintGlow
+                )
+                Surface(
+                    color = currentZone.ridgeAccent.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = "Lv.${stageLevel.levelNumber} Gate ${metersToGate}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            LinearProgressIndicator(
+                progress = { levelGateProgress },
+                color = currentZone.ridgeAccent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp))
+            )
+            if (activePowerUps.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(activePowerUps, key = { it.name }) { powerKind ->
+                        val pCol = Color(GeneticsEngine.parseHexSafe(powerKind.accentHex))
+                        Surface(
+                            color = pCol.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, pCol.copy(alpha = 0.7f)),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.testTag("rollo_powerup_${powerKind.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(pCol)
-                                    )
-                                    Text(
-                                        text = "${powerKind.hudLabel} ${"%.1f".format(powerTimers.remainingSeconds(powerKind))}s",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 1
-                                    )
-                                }
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(pCol)
+                                )
+                                Text(
+                                    text = "${powerKind.hudLabel} ${"%.1f".format(powerTimers.remainingSeconds(powerKind))}s",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -1685,84 +1700,78 @@ fun RolloRushScreen(
                     )
                 }
 
-                if (runnerState != RunnerState.RUNNING) {
+                if (runnerState == RunnerState.FINISHED) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.50f), RoundedCornerShape(24.dp)),
+                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(24.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
-                            border = BorderStroke(1.5.dp, CyanPulse),
-                            modifier = Modifier.padding(18.dp).widthIn(max = 390.dp)
+                        Column(
+                            modifier = Modifier
+                                .padding(14.dp)
+                                .widthIn(max = 400.dp)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = if (runnerState == RunnerState.READY) {
-                                        "Endless Rollo • Lv.${currentLevel.levelNumber}"
-                                    } else {
-                                        "Endless Run Complete!"
-                                    },
-                                    style = MaterialTheme.typography.headlineSmall
-                                )
-                                if (runnerState == RunnerState.FINISHED) {
-                                    if (lastLostPoints > 0L) {
-                                        Text(
-                                            text = "Obstacle Hit! Lost -$lastLostPoints pts",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoralPop
-                                        )
-                                    }
+                            lastRunSummary?.let { RolloRunSummaryCard(it) }
+
+                            GamePanel(accent = CoralPop.copy(alpha = 0.45f), padding = 12.dp) {
+                                if (lastLostPoints > 0L) {
                                     Text(
-                                        "Score: $score (${distanceMeters}m • $levelsClearedInRun Gates) • +${coinsCollected.coerceAtLeast(12L)}c",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = GoldCoin
-                                    )
-                                    if (powerUpsCollected > 0) {
-                                        Text(
-                                            "Power-Up Orbs: $powerUpsCollected collected",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = CyanPulse
-                                        )
-                                    }
-                                    if (hungerGained > 0 || hygieneGained > 0 || happinessGained > 0) {
-                                        Text(
-                                            "In-Run Pet Care: +${hungerGained} Hunger, +${hygieneGained} Hygiene, +${happinessGained} Happy!",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MintGlow
-                                        )
-                                    }
-                                    if (caughtCapsuleSpecies.isNotEmpty()) {
-                                        val unlockedNames = caughtCapsuleSpecies.distinct().joinToString { GameCatalog.getSpecies(it).name }
-                                        Text(
-                                            "CAPSULE UNLOCK: $unlockedNames!",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = VioletPrism
-                                        )
-                                    }
-                                } else {
-                                    Text(
-                                        "Roll endlessly through Biome Levels 1–${GameCatalog.sanctuaryLevels.size}! Bounce off End-of-Level Gates, grab 1 of 6 temporary Power-Up Orbs (speed, magnet, shield, 2x score, super bounce, gold rush), and crack Pet Capsules!",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        text = "Obstacle hit · -$lastLostPoints pts",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CoralPop
                                     )
                                 }
-                                Button(
-                                    onClick = { resetAndStart() },
-                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("start_rollo_run_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (runnerState == RunnerState.READY) Icons.Filled.PlayArrow else Icons.Filled.Refresh,
-                                        contentDescription = "Start Rollo Rush"
+                                Text(
+                                    text = "${levelsClearedInRun} gates bounced · ${powerUpsCollected} orbs collected",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextSecondary
+                                )
+                                if (hungerGained > 0L || hygieneGained > 0L || happinessGained > 0L) {
+                                    Text(
+                                        text = "In-run care: +${hungerGained} food · +${hygieneGained} hygiene · +${happinessGained} fun",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MintGlow
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(if (runnerState == RunnerState.READY) "Roll Endless Lv.${currentLevel.levelNumber}!" else "Roll Again!")
+                                }
+                                if (caughtCapsuleSpecies.isNotEmpty()) {
+                                    val unlockedNames = caughtCapsuleSpecies.distinct().joinToString { GameCatalog.getSpecies(it).name }
+                                    Text(
+                                        text = "Capsule unlock · $unlockedNames",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = VioletPrism
+                                    )
+                                }
+                            }
+
+                            GamePrimaryButton(
+                                text = "Roll again",
+                                eyebrow = "${currentLevel.title} · best ${bestDistance}m",
+                                icon = Icons.Filled.Refresh,
+                                accent = currentLevel.biomeAccent(),
+                                onClick = { resetAndStart() },
+                                modifier = Modifier.testTag("start_rollo_run_button")
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { backToLobby(HubPage.WORLDS) },
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("run_complete_worlds")
+                                ) {
+                                    Icon(Icons.Filled.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Worlds", style = MaterialTheme.typography.labelLarge)
+                                }
+                                OutlinedButton(
+                                    onClick = { backToLobby(HubPage.SHOP) },
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("run_complete_shop")
+                                ) {
+                                    Icon(Icons.Filled.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Shop", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -1852,328 +1861,6 @@ fun RolloRushScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RolloHubCareAndUnlockStrip(
-    profile: UserProfile,
-    pets: List<PetRecord>,
-    activePet: PetRecord,
-    puffleState: PuffleState,
-    petWellCaredFor: Boolean,
-    currentLevel: SanctuaryLevel,
-    clearedLevels: Set<Int>,
-    activeJuices: Set<PowerJuice>,
-    selectedTrail: TrailStyle,
-    bestDistance: Long,
-    onSelectLevel: (Int) -> Unit,
-    onTogglePowerJuice: (PowerJuice) -> Unit,
-    onSelectTrail: (TrailStyle) -> Unit,
-    onSelectPet: (String) -> Unit,
-    onCareAction: (PetRecord, CareAction) -> Unit,
-    onCrackMysteryCapsule: () -> Unit,
-    onEnterSanctuary: () -> Unit,
-    onOpenShop: (() -> Unit)? = null
-) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // Switch Pet + Interlevel Sanctuary Portal + Capsule Unlock Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(end = 4.dp)
-                ) {
-                    items(pets, key = { it.id }) { pet ->
-                        val selected = pet.id == activePet.id
-                        Surface(
-                            onClick = {
-                                SoundEngine.playSpeciesVoice(pet.speciesId)
-                                onSelectPet(pet.id)
-                            },
-                            color = if (selected) CyanPulse.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (selected) CyanPulse else Color.Transparent),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.height(48.dp).testTag("rollo_pet_${pet.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PuffleAvatarCanvas(pet = pet, modifier = Modifier.size(30.dp).clip(CircleShape))
-                                Text(pet.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        SoundEngine.play(SoundEffect.DASH_BURST)
-                        (onOpenShop ?: onEnterSanctuary)()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier.height(48.dp).testTag("roll_to_sanctuary_button")
-                ) {
-                    if (onOpenShop != null) {
-                        Icon(Icons.Filled.Storefront, contentDescription = "Open Puffle Shop", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Shop", maxLines = 1)
-                    } else {
-                        Icon(Icons.Filled.Pets, contentDescription = "Roll to Interlevel Sanctuary", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Levels", maxLines = 1)
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
-                        ParticleBus.emit(BurstStyle.CREATOR_STORM, 0.78f, 0.22f)
-                        onCrackMysteryCapsule()
-                    },
-                    enabled = profile.coins >= 100L,
-                    colors = ButtonDefaults.buttonColors(containerColor = VioletPrism, contentColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier.height(48.dp).testTag("rollo_crack_capsule_button")
-                ) {
-                    Icon(Icons.Filled.CardGiftcard, contentDescription = "Unlock Pet Capsule", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("100c", maxLines = 1)
-                }
-            }
-
-            // Starting Biome Level Switcher (Endless progression starts from chosen Level)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(GameCatalog.sanctuaryLevels, key = { it.levelNumber }) { lvl ->
-                    val selected = lvl.levelNumber == currentLevel.levelNumber
-                    val cleared = lvl.levelNumber in clearedLevels
-                    val lvlColor = Color(GeneticsEngine.parseHexSafe(lvl.hillTopHex))
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onSelectLevel(lvl.levelNumber)
-                        },
-                        leadingIcon = if (cleared) {
-                            {
-                                Icon(
-                                    Icons.Filled.CheckCircle,
-                                    contentDescription = "Cleared",
-                                    tint = MintGlow,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        } else null,
-                        label = {
-                            Text(
-                                "Lv.${lvl.levelNumber} ${lvl.title}",
-                                maxLines = 1,
-                                color = if (selected) lvlColor else Color.Unspecified
-                            )
-                        },
-                        modifier = Modifier.testTag("rollo_level_chip_${lvl.levelNumber}")
-                    )
-                }
-            }
-
-            // Shared Power Juices Bar
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    Icon(
-                        Icons.Filled.LocalDrink,
-                        contentDescription = "Power Juices",
-                        tint = GoldCoin,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                items(PowerJuice.entries, key = { it.name }) { juice ->
-                    val active = juice in activeJuices
-                    val jColor = Color(GeneticsEngine.parseHexSafe(juice.accentHex))
-                    FilterChip(
-                        selected = active,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onTogglePowerJuice(juice)
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(jColor)
-                            )
-                        },
-                        label = { Text(juice.label, maxLines = 1) },
-                        modifier = Modifier.testTag("rollo_juice_${juice.name}")
-                    )
-                }
-            }
-
-            // Rolling Trail Style Picker
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TrailPreview(
-                            trail = selectedTrail,
-                            modifier = Modifier
-                                .width(54.dp)
-                                .height(16.dp)
-                                .testTag("rollo_trail_preview")
-                        )
-                        Text(
-                            "TRAILS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = CyanPulse
-                        )
-                    }
-                }
-                items(TrailStyle.entries, key = { it.name }) { trail ->
-                    val active = trail == selectedTrail
-                    val unlocked = trail.isUnlocked(bestDistance)
-                    val trailColor = Color(GeneticsEngine.parseHexSafe(trail.colorHexes.first()))
-                    FilterChip(
-                        selected = active,
-                        enabled = unlocked,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onSelectTrail(trail)
-                        },
-                        leadingIcon = if (unlocked) {
-                            {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(trailColor)
-                                )
-                            }
-                        } else {
-                            {
-                                Icon(
-                                    Icons.Filled.Lock,
-                                    contentDescription = "Unlocks at ${trail.unlockDistanceMeters}m",
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (unlocked) trail.label else "${trail.label} ${trail.unlockDistanceMeters}m",
-                                maxLines = 1
-                            )
-                        },
-                        modifier = Modifier.testTag("rollo_trail_${trail.name}")
-                    )
-                }
-            }
-
-            // Live Care Meters & Quick Care Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniCarePill("Food ${puffleState.hunger}%", CoralPop, Icons.Filled.Restaurant, "rollo_care_feed", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_FEED)
-                    ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.2f, 0.28f)
-                    onCareAction(activePet, CareAction.FEED)
-                }
-                MiniCarePill("Bath ${puffleState.hygiene}%", CyanPulse, Icons.Filled.WaterDrop, "rollo_care_clean", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_BATH)
-                    ParticleBus.emit(BurstStyle.FROST_BLAST, 0.5f, 0.28f)
-                    onCareAction(activePet, CareAction.CLEAN)
-                }
-                MiniCarePill("Fun ${puffleState.happiness}%", MintGlow, Icons.Filled.Favorite, "rollo_care_play", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_PLAY)
-                    ParticleBus.emit(BurstStyle.SUGAR_NOVA, 0.8f, 0.28f)
-                    onCareAction(activePet, CareAction.PLAY)
-                }
-            }
-
-            Text(
-                text = if (petWellCaredFor) {
-                    "Mood: ${puffleState.moodLabel} (${puffleState.overallWellbeing}%) • +28% Start Speed Bonus!"
-                } else {
-                    "Mood: ${puffleState.moodLabel} (${puffleState.overallWellbeing}%) • Tap Food / Bath / Fun to boost Speed!"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (petWellCaredFor) MintGlow else GoldCoin
-            )
-        }
-    }
-}
-
-@Composable
-private fun TrailPreview(trail: TrailStyle, modifier: Modifier = Modifier) {
-    Canvas(
-        modifier = modifier.semantics {
-            contentDescription = "${trail.label} trail preview"
-        }
-    ) {
-        val colors = trail.colorHexes.map { Color(GeneticsEngine.parseHexSafe(it)) }
-        colors.forEachIndexed { idx, color ->
-            val fraction = (idx + 1f) / (colors.size + 1f)
-            drawCircle(
-                color = color,
-                radius = size.height * (0.12f + 0.22f * fraction),
-                center = Offset(size.width * fraction, size.height / 2f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniCarePill(
-    label: String,
-    accent: Color,
-    icon: ImageVector,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        color = accent.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.height(48.dp).testTag(tag)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
         }
     }
 }
@@ -2270,158 +1957,4 @@ private fun RunSummaryStat(
             overflow = TextOverflow.Ellipsis
         )
     }
-}
-
-/**
- * Career bests, today's daily challenge, comfort toggles and the first-run tips card.
- * Shown only between runs so it never competes with the arena.
- */
-@Composable
-private fun RolloCareerStrip(
-    bestDistanceMeters: Long,
-    bestScore: Long,
-    totalRuns: Int,
-    dailyModifier: DailyModifier,
-    dailyDone: Boolean,
-    reduceMotion: Boolean,
-    hapticsEnabled: Boolean,
-    tipsSeen: Boolean,
-    onToggleReduceMotion: (Boolean) -> Unit,
-    onToggleHaptics: (Boolean) -> Unit,
-    onDismissTips: () -> Unit,
-    onOpenOrbGuide: () -> Unit
-) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            // Career line and orb guide share one row.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "CAREER",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = CyanPulse
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${bestDistanceMeters}m • ${"%,d".format(bestScore)} pts • $totalRuns runs",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    onClick = onOpenOrbGuide,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    modifier = Modifier.testTag("rollo_orb_guide")
-                ) {
-                    Text("Orbs", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
-            // Daily challenge as one compact line instead of its own card.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (dailyDone) "DAILY ✓" else "DAILY",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (dailyDone) MintGlow else GoldCoin
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${dailyModifier.title}: ${dailyModifier.blurb}",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).testTag("rollo_daily_challenge")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = reduceMotion,
-                    onClick = { onToggleReduceMotion(!reduceMotion) },
-                    label = { Text("Reduce motion", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                    modifier = Modifier.testTag("rollo_reduce_motion")
-                )
-                FilterChip(
-                    selected = hapticsEnabled,
-                    onClick = { onToggleHaptics(!hapticsEnabled) },
-                    label = { Text("Haptics", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                    modifier = Modifier.testTag("rollo_haptics")
-                )
-            }
-
-            if (!tipsSeen) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Tap right to jump (twice = double hop), hold left to dive, bounce the gate to bank.",
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("rollo_first_run_tips")
-                    )
-                    TextButton(
-                        onClick = onDismissTips,
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.testTag("rollo_tips_dismiss")
-                    ) {
-                        Text("Got it", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OrbGuideDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Got it") }
-        },
-        title = { Text("Power-Up Orbs") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PowerUpKind.entries.forEach { kind ->
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            kind.hudLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(GeneticsEngine.parseHexSafe(kind.accentHex))
-                        )
-                        Text(
-                            "${kind.label} — ${kind.shortEffect}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-        }
-    )
 }

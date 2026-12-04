@@ -551,6 +551,12 @@ fun MainAppScreen(
                                                 ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
                                                 shopOpen = true
                                                 currentTab = PuffleTab.SANCTUARY
+                                            },
+                                            onOpenKeeperTab = { tab ->
+                                                SoundEngine.play(SoundEffect.DASH_BURST)
+                                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                shopOpen = true
+                                                currentTab = tab
                                             }
                                         )
                                     }
