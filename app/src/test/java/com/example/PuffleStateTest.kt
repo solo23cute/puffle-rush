@@ -1,7 +1,7 @@
 package com.example
 
 import com.example.data.model.PetRecord
-import com.example.data.model.PuffleState
+import com.example.ui.model.PuffleState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

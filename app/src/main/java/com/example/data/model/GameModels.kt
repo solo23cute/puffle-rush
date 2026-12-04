@@ -12,67 +12,6 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
-data class PuffleState(
-    val petId: String = "",
-    val name: String = "Puffle",
-    val speciesId: String = "frost_puffle",
-    val assetModel: PuffleAssetModel = PuffleAssetModel.forSpecies("frost_puffle"),
-    val hunger: Long = 80L,
-    val happiness: Long = 85L,
-    val hygiene: Long = 80L,
-    val level: Long = 1L,
-    val xp: Long = 0L,
-    val moodLabel: String = "Radiant",
-    val moodSummary: String = "Well cared for and ready to roll!",
-    val overallWellbeing: Long = 82L,
-    val isPeriodicUpdatesActive: Boolean = true,
-    val tickCount: Long = 0L
-) {
-    val isHungry: Boolean get() = hunger < 40L
-    val isDirty: Boolean get() = hygiene < 40L
-    val isBored: Boolean get() = happiness < 40L
-
-    companion object {
-        fun fromPet(
-            pet: PetRecord,
-            hungerDecay: Long = 0L,
-            hygieneDecay: Long = 0L,
-            happinessDecay: Long = 0L,
-            isPeriodicActive: Boolean = true,
-            tickCount: Long = 0L
-        ): PuffleState {
-            val h = (pet.hunger - hungerDecay).coerceIn(0L, 100L)
-            val hy = (pet.hygiene - hygieneDecay).coerceIn(0L, 100L)
-            val ha = (pet.happiness - happinessDecay).coerceIn(0L, 100L)
-            val avg = ((h + hy + ha) / 3L).coerceIn(0L, 100L)
-            val (label, summary) = when {
-                h < 35L -> "Hungry" to "${pet.name} craves a sweet berry snack!"
-                hy < 35L -> "Messy Fur" to "${pet.name} needs a sparkling bubble bath!"
-                ha < 35L -> "Bored" to "Play or roll in Rollo Rush to cheer ${pet.name} up!"
-                avg >= 80L -> "Radiant" to "${pet.name} is bursting with Sprite Hollow joy!"
-                avg >= 55L -> "Content" to "${pet.name} is cozy and ready for adventure."
-                else -> "Needs Care" to "Give ${pet.name} food, a bath, or playtime!"
-            }
-            return PuffleState(
-                petId = pet.id,
-                name = pet.name,
-                speciesId = pet.speciesId,
-                assetModel = PuffleAssetModel.forPet(pet),
-                hunger = h,
-                happiness = ha,
-                hygiene = hy,
-                level = pet.level,
-                xp = pet.xp,
-                moodLabel = label,
-                moodSummary = summary,
-                overallWellbeing = avg,
-                isPeriodicUpdatesActive = isPeriodicActive,
-                tickCount = tickCount
-            )
-        }
-    }
-}
-
 enum class FinishStyle(val label: String, val badge: String, val description: String) {
     MATTE("Velvet Matte", "Classic", "Soft cozy Club-style plush fur"),
     GLOSSY("Candy Gloss", "Shiny", "High-shine vinyl sprite sheen"),
@@ -163,7 +102,10 @@ enum class PetAbility(val label: String, val geneCode: String, val rollyEffect: 
     FROST_TRAIL("Frost Trail", "ABL_FROST", "Slows incoming hazards by 15% with icy sparkle trails"),
     STAR_BURST("Star Burst", "ABL_STAR", "Dash bursts convert nearby spikes into bonus Star Coins"),
     PRISM_MULTIPLIER("Prism 2x", "ABL_PRISM", "Doubles coin value & score combo multiplier"),
-    GRAVITY_GLIDE("Aero Glide", "ABL_GLIDE", "Hold jump to glide gracefully across wide gaps");
+    GRAVITY_GLIDE("Aero Glide", "ABL_GLIDE", "Hold jump to glide gracefully across wide gaps"),
+    LUCKY_CHARM("Lucky Charm", "ABL_LUCKY", "Every coin and gem is worth 50% more in Rollo Rush"),
+    AIR_ACE("Air Ace", "ABL_AIR", "Jumps 15% higher for big air and long crest launches"),
+    HASTE_PAWS("Haste Paws", "ABL_HASTE", "Rolls 8% faster from the very first meter");
 
     companion object {
         fun fromRaw(raw: String?): PetAbility? =

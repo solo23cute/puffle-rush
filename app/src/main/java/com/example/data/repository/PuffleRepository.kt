@@ -42,6 +42,24 @@ class PuffleRepository(
         return uid
     }
 
+    /** Logs a listener failure with its path/auth context, then rethrows for retry handling. */
+    private fun rethrowListenError(
+        error: Throwable,
+        uid: String,
+        operation: OperationType,
+        path: String
+    ): Nothing {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val toLog = (firestoreError ?: error) as? Exception
+        if (toLog != null && auth.currentUser?.uid == uid) {
+            handleFirestoreError(toLog, operation, path)
+        }
+        throw error
+    }
+
     fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
         val uid = requireActiveUid(userId)
         val path = "users/$uid"
@@ -52,17 +70,7 @@ class PuffleRepository(
                     if (!snap.exists()) null
                     else snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val toLog = firestoreError ?: (error as? Exception)
-                    if (toLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(toLog, OperationType.GET, path)
-                    }
-                    throw error
-                }
+                .catch { error -> rethrowListenError(error, uid, OperationType.GET, path) }
         )
     }
 
@@ -75,17 +83,7 @@ class PuffleRepository(
                 .map { snap ->
                     snap.toObjects(PetRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val toLog = firestoreError ?: (error as? Exception)
-                    if (toLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(toLog, OperationType.LIST, path)
-                    }
-                    throw error
-                }
+                .catch { error -> rethrowListenError(error, uid, OperationType.LIST, path) }
         )
     }
 
@@ -98,17 +96,7 @@ class PuffleRepository(
                 .map { snap ->
                     snap.toObjects(EggRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
-                .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val toLog = firestoreError ?: (error as? Exception)
-                    if (toLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(toLog, OperationType.LIST, path)
-                    }
-                    throw error
-                }
+                .catch { error -> rethrowListenError(error, uid, OperationType.LIST, path) }
         )
     }
 
@@ -118,7 +106,9 @@ class PuffleRepository(
             val uid = requireActiveUid(userId)
             val userDoc = db.collection("users").document(uid)
             val snap = userDoc.get().await()
-            if (!snap.exists()) {
+            val existingProfile = snap.toObject(UserProfile::class.java)
+
+            if (existingProfile == null) {
                 val safeName = displayName.trim().take(60).ifBlank { "Puffle Keeper" }
                 val profile = UserProfile(
                     userId = uid,
@@ -130,36 +120,33 @@ class PuffleRepository(
                     unlockedSpecies = listOf("frost_puffle", "ember_puffle", "slime_sprite"),
                     unlockedOutfits = listOf("hat_beanie", "acc_bowtie"),
                     discoveredMutations = emptyList(),
-                    starterSeeded = true
+                    // Marked seeded only after the starter pets are safely written.
+                    starterSeeded = false
                 )
                 userDoc.set(profile.toCreateMap()).await()
+            }
 
-                // Seed 2 starter Puffles and 1 mystery egg so breeding & hatching work immediately
+            // Seed only an empty collection, so a retry after a partial failure never duplicates starters.
+            val petsCol = userDoc.collection("pets")
+            if (petsCol.limit(1).get().await().isEmpty) {
                 val frostStarter = GeneticsEngine.createStarterPet(uid, "frost_puffle", "Pip", isFavorite = true)
                 val blazeStarter = GeneticsEngine.createStarterPet(uid, "ember_puffle", "Sparky", isFavorite = false)
-                val starterEgg = GeneticsEngine.createEggFromSpecies(uid, "slime_sprite", EggType.WILD)
-
-                val petsCol = userDoc.collection("pets")
                 petsCol.document().set(frostStarter.toCreateMap()).await()
                 petsCol.document().set(blazeStarter.toCreateMap()).await()
-                userDoc.collection("eggs").document().set(starterEgg.toCreateMap()).await()
-            } else {
-                val existingProfile = snap.toObject(UserProfile::class.java)
-                if (existingProfile != null && !existingProfile.starterSeeded) {
-                    val petsSnap = userDoc.collection("pets").limit(1).get().await()
-                    if (petsSnap.isEmpty) {
-                        val frostStarter = GeneticsEngine.createStarterPet(uid, "frost_puffle", "Pip", isFavorite = true)
-                        val blazeStarter = GeneticsEngine.createStarterPet(uid, "ember_puffle", "Sparky", isFavorite = false)
-                        userDoc.collection("pets").document().set(frostStarter.toCreateMap()).await()
-                        userDoc.collection("pets").document().set(blazeStarter.toCreateMap()).await()
-                    }
-                    userDoc.update(
-                        mapOf(
-                            "starterSeeded" to true,
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
-                }
+            }
+            val eggsCol = userDoc.collection("eggs")
+            if (eggsCol.limit(1).get().await().isEmpty) {
+                val starterEgg = GeneticsEngine.createEggFromSpecies(uid, "slime_sprite", EggType.WILD)
+                eggsCol.document().set(starterEgg.toCreateMap()).await()
+            }
+
+            if (existingProfile?.starterSeeded != true) {
+                userDoc.update(
+                    mapOf(
+                        "starterSeeded" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

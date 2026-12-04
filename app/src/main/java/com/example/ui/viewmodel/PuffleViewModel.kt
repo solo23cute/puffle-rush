@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.catalog.CreatureTraits
 import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.WardrobeSlot
 import com.example.data.model.AnimationStyle
@@ -12,12 +13,13 @@ import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetAbility
 import com.example.data.model.PetRecord
-import com.example.data.model.PuffleState
+import com.example.ui.model.PuffleState
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.repository.PuffleRepository
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.HollowSeason
+import com.example.ui.components.careCoinReward
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -54,6 +57,29 @@ data class SanctuarySnapshot(
     val eggs: List<EggRecord>
 )
 
+private val RETRYABLE_FIRESTORE_CODES = setOf(
+    FirebaseFirestoreException.Code.UNAVAILABLE,
+    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+    FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+    FirebaseFirestoreException.Code.ABORTED,
+    FirebaseFirestoreException.Code.INTERNAL
+)
+
+private fun Throwable.userMessage(fallback: String): String {
+    val firestoreError = generateSequence(this) { it.cause }
+        .filterIsInstance<FirebaseFirestoreException>()
+        .firstOrNull()
+    return when (firestoreError?.code) {
+        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+            "Cloud save blocked: Firestore rules denied this change."
+        FirebaseFirestoreException.Code.UNAVAILABLE ->
+            "Cloud is unreachable right now. Check your connection and try again."
+        FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+            "Cloud took too long to respond. Please try again."
+        else -> localizedMessage?.takeIf { it.isNotBlank() } ?: fallback
+    }
+}
+
 class PuffleViewModel(
     private val repository: PuffleRepository,
     private val currentUserId: String,
@@ -66,6 +92,9 @@ class PuffleViewModel(
     private val _isPeriodicUpdatesActive = MutableStateFlow(true)
     private val _tickCount = MutableStateFlow(0L)
     private val _petDecayMap = MutableStateFlow<Map<String, Triple<Long, Long, Long>>>(emptyMap())
+
+    /** Set when first-time profile/starter seeding fails, so the UI can leave the loading spinner. */
+    private val _startupError = MutableStateFlow<String?>(null)
 
     private val _feedbackEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val feedbackEvents = _feedbackEvents.asSharedFlow()
@@ -80,9 +109,12 @@ class PuffleViewModel(
     val sanctuaryState: StateFlow<UiState<SanctuarySnapshot>> = combine(
         profileFlow,
         petsFlow,
-        eggsFlow
-    ) { profile, pets, eggs ->
-        if (profile == null) {
+        eggsFlow,
+        _startupError
+    ) { profile, pets, eggs, startupError ->
+        if (profile == null && startupError != null) {
+            UiState.Error(startupError)
+        } else if (profile == null) {
             UiState.Loading
         } else {
             val sortedPets = pets.sortedWith(
@@ -92,6 +124,17 @@ class PuffleViewModel(
             )
             val sortedEggs = eggs.sortedBy { it.tapsRemaining }
             UiState.Success(SanctuarySnapshot(profile, sortedPets, sortedEggs))
+        }
+    }.retryWhen { cause, attempt ->
+        // Only transient cloud failures retry; denials and logic errors surface immediately.
+        val retryable = generateSequence(cause) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .any { it.code in RETRYABLE_FIRESTORE_CODES }
+        if (!retryable) {
+            false
+        } else {
+            delay((attempt + 1).coerceAtMost(5L) * 1_000L)
+            true
         }
     }.catch { error ->
         val firestoreError = generateSequence(error) { it.cause }
@@ -142,7 +185,8 @@ class PuffleViewModel(
         viewModelScope.launch {
             repository.ensureStarterSanctuary(currentUserId, initialDisplayName)
                 .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Failed to initialize sanctuary")
+                    _startupError.value = err.userMessage("Failed to initialize your sanctuary")
+                    _feedbackEvents.tryEmit(err.userMessage("Failed to initialize your sanctuary"))
                 }
         }
         startPeriodicStatUpdates()
@@ -160,8 +204,8 @@ class PuffleViewModel(
                     val (hD, hyD, haD) = current[activePet.id] ?: Triple(0L, 0L, 0L)
                     current + (
                         activePet.id to Triple(
-                            (hD + 2L).coerceAtMost(activePet.hunger),
-                            (hyD + 1L).coerceAtMost(activePet.hygiene),
+                            (hD + CreatureTraits.hungerDecayStep(2L, activePet.speciesId)).coerceAtMost(activePet.hunger),
+                            (hyD + CreatureTraits.hygieneDecayStep(1L, activePet.speciesId)).coerceAtMost(activePet.hygiene),
                             (haD + 2L).coerceAtMost(activePet.happiness)
                         )
                     )
@@ -191,11 +235,7 @@ class PuffleViewModel(
         season: HollowSeason = HollowSeason.SPRING_FROSTING
     ) {
         viewModelScope.launch {
-            val coinReward = when (season) {
-                HollowSeason.CANDY_SUMMER -> (action.coinReward * 1.25f).toLong().coerceAtLeast(action.coinReward + 4L)
-                HollowSeason.FROSTBITE_WINTER -> action.coinReward + 3L
-                else -> action.coinReward
-            }
+            val coinReward = season.careCoinReward(action.coinReward)
             val rpReward = when (season) {
                 HollowSeason.CARAMEL_AUTUMN -> (action.rpReward * 1.25f).toLong().coerceAtLeast(action.rpReward + 2L)
                 HollowSeason.FROSTBITE_WINTER -> action.rpReward + 2L
@@ -205,6 +245,12 @@ class PuffleViewModel(
                 HollowSeason.SPRING_FROSTING -> (action.xpGain * 1.35f).toLong()
                 else -> action.xpGain
             }
+            // Family traits and coat mastery layer on top of the season bonus.
+            val allPets = (sanctuaryState.value as? UiState.Success)?.data?.pets.orEmpty()
+            val traitCoins = CreatureTraits.careCoins(coinReward, allPets, pet.speciesId)
+            val traitRp = CreatureTraits.boostedResearch(rpReward, pet.speciesId)
+            val traitXp = CreatureTraits.boostedXp(xpGain, pet.speciesId)
+            val traitHappiness = CreatureTraits.boostedHappiness(action.happinessDelta, pet.speciesId)
             val (hDecay, hyDecay, haDecay) = _petDecayMap.value[pet.id] ?: Triple(0L, 0L, 0L)
             val currentHunger = (pet.hunger - hDecay).coerceIn(0L, 100L)
             val currentHygiene = (pet.hygiene - hyDecay).coerceIn(0L, 100L)
@@ -212,8 +258,8 @@ class PuffleViewModel(
 
             val nextHunger = (currentHunger + action.hungerDelta).coerceIn(0L, 100L)
             val nextHygiene = (currentHygiene + action.hygieneDelta).coerceIn(0L, 100L)
-            val nextHappiness = (currentHappiness + action.happinessDelta + if (season == HollowSeason.FROSTBITE_WINTER) 2L else 0L).coerceIn(0L, 100L)
-            val nextXpRaw = pet.xp + xpGain
+            val nextHappiness = (currentHappiness + traitHappiness + if (season == HollowSeason.FROSTBITE_WINTER) 2L else 0L).coerceIn(0L, 100L)
+            val nextXpRaw = pet.xp + traitXp
             val levelUps = nextXpRaw / 100L
             val nextLevel = (pet.level + levelUps).coerceAtMost(100L)
             val nextXp = nextXpRaw % 100L
@@ -228,15 +274,15 @@ class PuffleViewModel(
                 happiness = nextHappiness,
                 xp = nextXp,
                 level = nextLevel,
-                newCoins = profile.coins + coinReward,
-                newResearchPoints = profile.researchPoints + rpReward,
+                newCoins = profile.coins + traitCoins,
+                newResearchPoints = profile.researchPoints + traitRp,
                 bestRolloScore = profile.bestRolloScore,
                 totalRuns = profile.totalRuns
             )
             res.onSuccess {
-                _feedbackEvents.tryEmit("${pet.name} loved ${action.label}! +$coinReward Coins, +$rpReward RP")
+                _feedbackEvents.tryEmit("${pet.name} loved ${action.label}! +$traitCoins Coins, +$traitRp RP")
             }.onFailure { err ->
-                _feedbackEvents.tryEmit(err.localizedMessage ?: "Could not save care update")
+                _feedbackEvents.tryEmit(err.userMessage("Could not save care update"))
             }
         }
     }
@@ -267,21 +313,27 @@ class PuffleViewModel(
                 eyeStyle = eyeStyle.name,
                 animationStyle = animationStyle.name
             )
-            repository.createDirectPet(currentUserId, newPet)
-                .onSuccess {
-                    repository.updateUnlocks(
-                        userId = currentUserId,
-                        coins = profile.coins - cost,
-                        researchPoints = profile.researchPoints,
-                        unlockedSpecies = profile.unlockedSpecies,
-                        unlockedOutfits = profile.unlockedOutfits,
-                        discoveredMutations = profile.discoveredMutations
-                    )
-                    _feedbackEvents.tryEmit("Created ${newPet.name}!")
-                }
-                .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Failed to create pet")
-                }
+            val createResult = repository.createDirectPet(currentUserId, newPet)
+            if (createResult.isFailure) {
+                _feedbackEvents.tryEmit(
+                    createResult.exceptionOrNull()?.userMessage("Failed to create pet") ?: "Failed to create pet"
+                )
+                return@launch
+            }
+            repository.updateUnlocks(
+                userId = currentUserId,
+                coins = profile.coins - cost,
+                researchPoints = profile.researchPoints,
+                unlockedSpecies = profile.unlockedSpecies,
+                unlockedOutfits = profile.unlockedOutfits,
+                discoveredMutations = profile.discoveredMutations
+            ).onSuccess {
+                _feedbackEvents.tryEmit("Created ${newPet.name}!")
+            }.onFailure { err ->
+                _feedbackEvents.tryEmit(
+                    err.userMessage("Created ${newPet.name}, but the $cost Coin charge could not be saved")
+                )
+            }
         }
     }
 
@@ -319,7 +371,7 @@ class PuffleViewModel(
             ).onSuccess {
                 _feedbackEvents.tryEmit("Updated ${name.ifBlank { pet.name }}!")
             }.onFailure { err ->
-                _feedbackEvents.tryEmit(err.localizedMessage ?: "Failed to update customization")
+                _feedbackEvents.tryEmit(err.userMessage("Failed to update customization"))
             }
         }
     }
@@ -440,7 +492,7 @@ class PuffleViewModel(
                 repository.createEgg(currentUserId, egg, profile.coins, profile.copy(unlockedSpecies = nextSpecies))
                 _feedbackEvents.tryEmit("Researched ${spec.name}! Free Research Egg added to Hatchery!")
             }.onFailure { err ->
-                _feedbackEvents.tryEmit(err.localizedMessage ?: "Research unlock failed")
+                _feedbackEvents.tryEmit(err.userMessage("Research unlock failed"))
             }
         }
     }
@@ -458,7 +510,7 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit("${spec.name} Egg placed in Incubator!")
                 }
                 .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Failed to purchase egg")
+                    _feedbackEvents.tryEmit(err.userMessage("Failed to purchase egg"))
                 }
         }
     }
@@ -481,7 +533,7 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit("Created ${egg.eggName}!$rareMsg")
                 }
                 .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Breeding failed")
+                    _feedbackEvents.tryEmit(err.userMessage("Breeding failed"))
                 }
         }
     }
@@ -500,7 +552,7 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit("${customPetName.ifBlank { egg.eggName }} hatched into your Sanctuary!")
                 }
                 .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Could not hatch egg")
+                    _feedbackEvents.tryEmit(err.userMessage("Could not hatch egg"))
                 }
         }
     }
@@ -576,7 +628,7 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit("Rollo Rush Complete! +$totalCoinsEarned Coins & +$rpEarned RP!")
                 }
             }.onFailure { err ->
-                _feedbackEvents.tryEmit(err.localizedMessage ?: "Failed to save Rollo Rush rewards")
+                _feedbackEvents.tryEmit(err.userMessage("Failed to save Rollo Rush rewards"))
             }
         }
     }
@@ -613,7 +665,7 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit("Capsule Cracked! Unlocked & Adopted ${chosenSpec.name}!")
                 }
                 .onFailure { err ->
-                    _feedbackEvents.tryEmit(err.localizedMessage ?: "Capsule unlock failed")
+                    _feedbackEvents.tryEmit(err.userMessage("Capsule unlock failed"))
                 }
         }
     }
