@@ -265,6 +265,7 @@ fun Rollo3DRunScreen(
     var distance by remember(runKey) { mutableFloatStateOf(0f) }
     var speed by remember(runKey) { mutableFloatStateOf(BASE_SPEED_3D) }
     var playerX by remember(runKey) { mutableFloatStateOf(0f) }
+    var playerVX by remember(runKey) { mutableFloatStateOf(0f) }
     var playerY by remember(runKey) { mutableFloatStateOf(0f) }
     var velY by remember(runKey) { mutableFloatStateOf(0f) }
     var jumpsLeft by remember(runKey) { mutableIntStateOf(1) }
@@ -482,7 +483,10 @@ fun Rollo3DRunScreen(
             StatEffects.speedMultiplier(petStats)
         distance += speed * dt
 
-        playerX = playerX.coerceIn(-2.4f, 2.4f)
+        playerX += playerVX * dt
+        playerVX *= 0.86f
+        if (playerX <= -2.2f || playerX >= 2.2f) playerVX = 0f
+        playerX = playerX.coerceIn(-2.2f, 2.2f)
 
         val prevY = playerY
         var support = 0f
@@ -728,6 +732,7 @@ fun Rollo3DRunScreen(
                         var dy = 0f
                         var previous = down.position
                         var pressed = true
+                        var dragged = false
                         while (pressed) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id }
@@ -738,19 +743,22 @@ fun Rollo3DRunScreen(
                                 previous = change.position
                                 dx += delta.x
                                 dy += delta.y
+                                if (abs(dx) > 16f && abs(dx) > abs(dy) * 1.15f) {
+                                    dragged = true
+                                    val worldDelta = delta.x * 0.013f
+                                    playerX = (playerX + worldDelta).coerceIn(-2.2f, 2.2f)
+                                    playerVX = (worldDelta * 48f).coerceIn(-9f, 9f)
+                                    tilt = (worldDelta * -1.4f).coerceIn(-7f, 7f)
+                                }
                             }
                         }
-                        val totalDx = dx
-                        val totalDy = dy
-                        if (abs(totalDx) > 24f && abs(totalDx) > abs(totalDy)) {
-                            playerX = (playerX + totalDx * 0.0045f).coerceIn(-2.4f, 2.4f)
-                            tilt = (totalDx * -0.08f).coerceIn(-6f, 6f)
-                        } else if (totalDy < -46f) {
+                        if (dragged) {
+                            if (abs(dx) > 40f) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                puff = 0.6f
+                            }
+                        } else if (dy < -46f) {
                             jump()
-                        }
-                        if (abs(totalDx) > 46f) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            puff = 0.6f
                         }
                     }
                 }
