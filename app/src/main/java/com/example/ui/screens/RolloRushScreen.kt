@@ -135,7 +135,7 @@ private enum class RunnerState { READY, RUNNING, FINISHED }
 private const val MAX_HEALTH = 100
 
 /** Between-run destinations: the lobby, the world map and the shop are each their own page. */
-private enum class HubPage { HOME, WORLDS, BESTIARY, SHOP }
+private enum class HubPage { HOME, WORLDS, BESTIARY, SHOP, HATCH }
 
 private enum class PickupKind {
     COIN,
@@ -1253,6 +1253,10 @@ fun RolloRushScreen(
                     SoundEngine.play(SoundEffect.UI_CLICK)
                     hubPage = HubPage.BESTIARY
                 },
+                onOpenHatch = {
+                    SoundEngine.play(SoundEffect.UI_CLICK)
+                    hubPage = HubPage.HATCH
+                },
                 onOpenKeeper = {
                     SoundEngine.play(SoundEffect.DASH_BURST)
                     (onOpenShop ?: onEnterSanctuary)()
@@ -1288,6 +1292,9 @@ fun RolloRushScreen(
             HubPage.BESTIARY -> PuffleBestiaryScreen(
                 profile = profile,
                 activePet = activePet,
+                onBack = { backToLobby() }
+            )
+            HubPage.HATCH -> SpriteHatchScreen(
                 onBack = { backToLobby() }
             )
             HubPage.SHOP -> RolloShopScreen(

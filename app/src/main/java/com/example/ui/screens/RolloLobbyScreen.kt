@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Egg
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pets
@@ -117,6 +118,7 @@ fun RolloLobbyScreen(
     onOpenShop: () -> Unit,
     onOpenPuffles: () -> Unit,
     onOpenKeeper: () -> Unit,
+    onOpenHatch: () -> Unit = {},
     onSelectPet: (String) -> Unit,
     onCareAction: (PetRecord, CareAction) -> Unit,
     onToggleReduceMotion: (Boolean) -> Unit,
@@ -306,6 +308,18 @@ fun RolloLobbyScreen(
                     onClick = onOpenKeeper,
                     modifier = Modifier.weight(1f).testTag("roll_to_sanctuary_button")
                 )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameNavTile(
+                    icon = Icons.Filled.Egg,
+                    title = "Hatch",
+                    caption = "Eggs · roster",
+                    accent = GoldCoin,
+                    onClick = onOpenHatch,
+                    modifier = Modifier.weight(1f).testTag("lobby_hatch")
+                )
+                Spacer(Modifier.weight(1f))
             }
 
             // What this Puffle actually rolls with
