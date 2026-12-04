@@ -1,0 +1,13 @@
+{
+  "name": "puffle-rush-rules-test",
+  "private": true,
+  "type": "module",
+  "description": "Emulator checks for firestore.rules against the app's real write shapes.",
+  "scripts": {
+    "test": "cd ../.. && npx -y firebase-tools@latest emulators:exec --only firestore --project demo-puffle-rush \"node tools/rules-test/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0"
+  }
+}

@@ -18,3 +18,10 @@ local.properties
 debug.keystore
 *-debug.log
 
+app/google-services.json
+
+# Firebase CLI / emulator artifacts
+firestore-debug.log
+firebase-debug.log
+ui-debug.log
+emulator-data/

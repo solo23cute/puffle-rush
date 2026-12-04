@@ -1,4 +1,15 @@
 {
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Rolling Sanctuary Puffle",
+        "supportEmail": "support@gen-lang-client-0551581338.firebaseapp.com",
+        "authorizedRedirectUris": [
+          "https://gen-lang-client-0551581338.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
+  },
   "firestore": [
     {
       "database": "ai-studio-android-puffleru-523a53cb-02ca-47d2-8de7-b7e9901c860b",
