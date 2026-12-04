@@ -18,11 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.StrokeCap
@@ -1457,50 +1452,6 @@ fun Rollo3DRunScreen(
                 fontWeight = FontWeight.ExtraBold,
                 color = if (DashRules.isFull(dashMeter)) Color(0xFF10131F) else Color.White
             )
-        }
-
-        if (distance < 26f && !finished && !paused) {
-            val steps = listOf(
-                "Swipe Left ←",
-                "Swipe Right →",
-                "Swipe Up ↑",
-                "Collect Coins!",
-                "Avoid Obstacles!",
-                "Fill Boost Meter!",
-                "Tap BOOST!"
-            )
-            val step = (distance / 3.6f).toInt().coerceIn(0, steps.lastIndex)
-            val bob = rememberInfiniteTransition(label = "tutorialHand")
-            val handOffset by bob.animateFloat(
-                initialValue = -12f,
-                targetValue = 12f,
-                animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-                label = "handOffset"
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black.copy(alpha = 0.52f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(13.dp, 24.dp)
-                        .graphicsLayer(translationX = handOffset)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.92f))
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = steps[step],
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
-            }
         }
 
         if (paused && !finished) {

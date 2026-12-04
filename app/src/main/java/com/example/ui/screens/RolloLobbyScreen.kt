@@ -122,6 +122,7 @@ fun RolloLobbyScreen(
     onToggleReduceMotion: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onDismissTips: () -> Unit,
+    onReplayTutorial: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = currentLevel.biomeAccent()
@@ -514,7 +515,7 @@ fun RolloLobbyScreen(
                 ) {
                     if (!tipsSeen) {
                         Text(
-                            text = "Tap right to jump (twice = double hop), hold left to dive, bounce the gate to bank.",
+                            text = "Swipe left / right to move, swipe up to jump, tap BOOST when it is ready.",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                             maxLines = 2,
@@ -529,6 +530,13 @@ fun RolloLobbyScreen(
                         }
                     } else {
                         Spacer(Modifier.weight(1f))
+                    }
+                    TextButton(
+                        onClick = onReplayTutorial,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.testTag("rollo_tutorial_replay")
+                    ) {
+                        Text("Tutorial", style = MaterialTheme.typography.labelSmall)
                     }
                     TextButton(
                         onClick = { showOrbGuide = true },

@@ -434,6 +434,17 @@ fun RolloRushScreen(
     var reduceMotion by remember { mutableStateOf(progressStore.reduceMotion) }
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
     var tipsSeen by remember { mutableStateOf(progressStore.tipsSeen) }
+    var showTutorial by remember { mutableStateOf(false) }
+    if (showTutorial) {
+        PuffleTutorialScreen(
+            onFinish = {
+                progressStore.tutorialSeen = true
+                showTutorial = false
+                in3DRun = true
+            }
+        )
+        return
+    }
 
     LaunchedEffect(reduceMotion) { ParticleBus.motionEnabled = !reduceMotion }
     LaunchedEffect(bestDistance) {
@@ -1227,7 +1238,9 @@ fun RolloRushScreen(
                 hapticsEnabled = hapticsEnabled,
                 tipsSeen = tipsSeen,
                 petWellCaredFor = petWellCaredFor,
-                onPlay = { in3DRun = true },
+                onPlay = {
+                    if (progressStore.tutorialSeen) in3DRun = true else showTutorial = true
+                },
                 onOpenWorlds = {
                     SoundEngine.play(SoundEffect.UI_CLICK)
                     hubPage = HubPage.WORLDS
@@ -1257,7 +1270,8 @@ fun RolloRushScreen(
                 onDismissTips = {
                     tipsSeen = true
                     progressStore.tipsSeen = true
-                }
+                },
+                onReplayTutorial = { showTutorial = true }
             )
             HubPage.WORLDS -> RolloWorldMapScreen(
                 levels = GameCatalog.sanctuaryLevels,
@@ -1266,7 +1280,9 @@ fun RolloRushScreen(
                 bestDistanceMeters = bestDistance,
                 activePet = activePet,
                 onSelectLevel = onSelectLevel,
-                onPlay = { in3DRun = true },
+                onPlay = {
+                    if (progressStore.tutorialSeen) in3DRun = true else showTutorial = true
+                },
                 onBack = { backToLobby() }
             )
             HubPage.BESTIARY -> PuffleBestiaryScreen(

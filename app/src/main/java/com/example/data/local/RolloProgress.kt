@@ -27,6 +27,7 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_TIPS_SEEN = "tips_seen"
+        const val KEY_TUTORIAL_SEEN = "tutorial_seen"
         const val KEY_KEEPER_XP = "keeper_xp"
         const val KEY_TRAIN_SPEED = "train_speed"
         const val KEY_TRAIN_JUMP = "train_jump"
@@ -94,6 +95,13 @@ class RolloProgress(private val preferences: SharedPreferences) {
         get() = preferences.getBoolean(KEY_TIPS_SEEN, false)
         set(value) {
             preferences.edit().putBoolean(KEY_TIPS_SEEN, value).apply()
+        }
+
+    /** The full tutorial screen runs once before the first run, and can be replayed from settings. */
+    var tutorialSeen: Boolean
+        get() = preferences.getBoolean(KEY_TUTORIAL_SEEN, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_TUTORIAL_SEEN, value).apply()
         }
 
     /** Lifetime keeper XP; levels and skill points are derived from it, never stored twice. */
