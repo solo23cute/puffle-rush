@@ -88,6 +88,31 @@ fi
 FINGERPRINT=$(format_sha "$SHA1")
 say "Signing SHA-1: $FINGERPRINT"
 
+# The value compiled into the APK is what actually ships; google-services.json is the fallback
+# when no APK is present (SHA1 override).
+default_web_client_id_from_apk() {
+  [[ -f "$APK" ]] || return 1
+  local aapt2
+  aapt2=$(find "$SDK/build-tools" -maxdepth 2 -name aapt2 -type f 2>/dev/null | sort -V | tail -1)
+  [[ -n "$aapt2" ]] || return 1
+  "$aapt2" dump resources "$APK" 2>/dev/null | awk '
+    /string\/default_web_client_id/ { found = 1; next }
+    found && match($0, /"[^"]+"/) { print substr($0, RSTART + 1, RLENGTH - 2); exit }
+  '
+}
+web_client_from_config() {
+  node -e '
+    const config = require("./app/google-services.json");
+    for (const client of config.client || []) {
+      const web = (client.oauth_client || []).find((entry) => entry.client_type === 3);
+      if (web?.client_id) {
+        process.stdout.write(web.client_id);
+        break;
+      }
+    }
+  ' 2>/dev/null || true
+}
+
 # --- Register the fingerprint (idempotent) -------------------------------------------------
 say "Checking registered Android fingerprints"
 EXISTING=$(fa apps:android:sha:list "$APP_ID" --project "$PROJECT_ID" --json 2>/dev/null || true)
@@ -131,60 +156,18 @@ fa deploy --only auth --project "$PROJECT_ID" --non-interactive
 say "Refreshing session for readback"
 fa projects:list >/dev/null 2>&1 || true
 
-say "Reading back deployed rules and auth state"
-PROJECT_ID="$PROJECT_ID" DB_ID="$DB_ID" node --input-type=module - <<'JS'
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+APP_WEB_CLIENT_ID=$(default_web_client_id_from_apk || true)
+[[ -n "$APP_WEB_CLIENT_ID" ]] || APP_WEB_CLIENT_ID=$(web_client_from_config || true)
+[[ -n "$APP_WEB_CLIENT_ID" ]] ||
+  die "Could not find the app's default_web_client_id (no APK resource and no web client in $CONFIG)."
 
-const project = process.env.PROJECT_ID;
-const db = process.env.DB_ID;
-const token = JSON.parse(
-  fs.readFileSync(path.join(os.homedir(), '.config', 'configstore', 'firebase-tools.json'), 'utf8')
-).tokens?.access_token;
-if (!token) {
-  console.error('readback failed: no CLI access token; run the deploy again after signing in.');
-  process.exit(1);
-}
-
-const api = async (url) => {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-  return { status: res.status, body: await res.json().catch(() => null) };
-};
-
-const problems = [];
-
-const releaseId = db === '(default)' ? 'cloud.firestore' : `cloud.firestore/${db}`;
-const release = await api(`https://firebaserules.googleapis.com/v1/projects/${project}/releases/${releaseId}`);
-if (release.status !== 200 || !release.body?.rulesetName) {
-  problems.push(`no rules release served for ${db} (HTTP ${release.status})`);
-} else {
-  const ruleset = await api(`https://firebaserules.googleapis.com/v1/${release.body.rulesetName}`);
-  const deployed = ruleset.body?.source?.files?.[0]?.content;
-  const local = fs.readFileSync('firestore.rules', 'utf8');
-  if (typeof deployed !== 'string') {
-    problems.push(`could not read ruleset ${release.body.rulesetName} (HTTP ${ruleset.status})`);
-  } else if (deployed.trim() !== local.trim()) {
-    problems.push(`served ruleset ${release.body.rulesetName} does not match firestore.rules`);
-  } else {
-    console.log(`rules: ${db} serves ${release.body.rulesetName} and it matches firestore.rules`);
-  }
-}
-
-const idp = await api(
-  `https://identitytoolkit.googleapis.com/admin/v2/projects/${project}/defaultSupportedIdpConfigs/google.com`
-);
-if (idp.status !== 200 || idp.body?.enabled !== true) {
-  problems.push(`Google sign-in is not enabled (HTTP ${idp.status})`);
-} else {
-  console.log('auth: google.com provider is enabled');
-}
-
-if (problems.length) {
-  for (const problem of problems) console.error(`readback failed: ${problem}`);
-  process.exit(1);
-}
-JS
+say "Reading back deployed rules, auth and certificate state"
+PROJECT_ID="$PROJECT_ID" \
+DB_ID="$DB_ID" \
+APP_ID="$APP_ID" \
+FINGERPRINT="$FINGERPRINT" \
+APP_WEB_CLIENT_ID="$APP_WEB_CLIENT_ID" \
+  node tools/firebase-readback.mjs
 
 say "Done"
 printf 'Project: %s\nApp:     %s\nDatabase: %s\nSHA-1:   %s\n' "$PROJECT_ID" "$APP_ID" "$DB_ID" "$FINGERPRINT"
