@@ -18,8 +18,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Pause
@@ -63,6 +72,7 @@ import com.example.domain.BossFight
 import com.example.domain.BossKind
 import com.example.domain.BossRules
 import com.example.domain.Camera3D
+import com.example.domain.DashRules
 import com.example.domain.GeneticsEngine
 import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
@@ -223,6 +233,38 @@ fun Rollo3DRunScreen(
     var boss by remember(runKey) { mutableStateOf<BossFight?>(null) }
     var bossOrbTimer by remember(runKey) { mutableFloatStateOf(3.4f) }
     var bossShotTimer by remember(runKey) { mutableFloatStateOf(2.2f) }
+    var dashMeter by remember(runKey) { mutableFloatStateOf(0f) }
+    var dashTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var nextDashMile by remember(runKey) { mutableFloatStateOf(DashRules.MILESTONE_METERS) }
+    var tilt by remember(runKey) { mutableFloatStateOf(0f) }
+    var slamPending by remember(runKey) { mutableStateOf(false) }
+    var holdSeconds by remember(runKey) { mutableFloatStateOf(0f) }
+    val haptics = LocalHapticFeedback.current
+
+    fun dash() {
+        if (finished || paused || dashTimer > 0f) return
+        if (!DashRules.isFull(dashMeter)) {
+            status = "DASH METER ${dashMeter.toInt()}%"
+            statusTimer = 1.2f
+            return
+        }
+        dashMeter = DashRules.spend(dashMeter)
+        dashTimer = DashRules.dashDuration(holdSeconds)
+        holdSeconds = 0f
+        invincibleTimer = maxOf(invincibleTimer, dashTimer)
+        magnetTimer = maxOf(magnetTimer, dashTimer + 0.6f)
+        val variant = when {
+            sliding > 0f -> "HYPER ROLL"
+            playerY > 0.05f && jumpsLeft == 0 -> "SONIC BOOST"
+            playerY > 0.05f -> "AIR DASH"
+            else -> "DASH"
+        }
+        status = "$variant!"
+        statusTimer = 1.6f
+        puff = 1f
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
+    }
 
     fun clearGate() {
         val cleared = GameCatalog.getLevel(stageLevelNumber)
@@ -250,6 +292,7 @@ fun Rollo3DRunScreen(
                 if (fight.defeated) {
                     coins += 150L
                     score += 1500L
+                    dashMeter = DashRules.gain(dashMeter, DashRules.BOSS_GAIN)
                     health = (health + 20).coerceAtMost(MAX_HEALTH_3D)
                     status = "BOSS DEFEATED! +150c · +20 HP"
                     statusTimer = 3f
@@ -274,8 +317,18 @@ fun Rollo3DRunScreen(
 
     fun slide() {
         if (finished || paused) return
-        velY = RunnerRules3D.slideFallVelocity(playerY, velY)
-        sliding = RunnerRules3D.SLIDE_SECONDS
+        if (playerY > 0.05f) {
+            velY = -30f
+            slamPending = true
+            sliding = RunnerRules3D.SLIDE_SECONDS
+            status = "GROUND SLAM"
+            statusTimer = 1.2f
+        } else {
+            sliding = RunnerRules3D.SLIDE_SECONDS
+            status = "ROLL"
+            statusTimer = 0.7f
+        }
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         SoundEngine.play(SoundEffect.UI_CLICK)
     }
 
@@ -386,6 +439,7 @@ fun Rollo3DRunScreen(
         val downhill = (-terrainSlope).coerceIn(-0.32f, 0.32f) * 0.22f
         speed = (BASE_SPEED_3D + (distance / 240f).coerceAtMost(6.8f)) *
             (if (speedTimer > 0f) 1.45f else 1f) *
+            (if (dashTimer > 0f) DashRules.SPEED_MULTIPLIER else 1f) *
             (1f + downhill) *
             StatEffects.speedMultiplier(petStats)
         distance += speed * dt
@@ -398,6 +452,12 @@ fun Rollo3DRunScreen(
             playerY = 0f
             velY = 0f
             jumpsLeft = 2
+            if (slamPending) {
+                slamPending = false
+                puff = 1f
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                SoundEngine.play(SoundEffect.UI_CONFIRM)
+            }
         }
 
         rollAngle = (rollAngle + speed * dt * 62f) % 360f
@@ -410,6 +470,13 @@ fun Rollo3DRunScreen(
         if (invincibleTimer > 0f) invincibleTimer = (invincibleTimer - dt).coerceAtLeast(0f)
         if (statusTimer > 0f) statusTimer = (statusTimer - dt).coerceAtLeast(0f)
         if (sliding > 0f) sliding = RunnerRules3D.slideTimerAfter(sliding, dt)
+        if (dashTimer > 0f) dashTimer = (dashTimer - dt).coerceAtLeast(0f)
+        tilt -= tilt * (dt * 9f).coerceAtMost(1f)
+        if (abs(tilt) < 0.05f) tilt = 0f
+        while (distance >= nextDashMile) {
+            nextDashMile += DashRules.MILESTONE_METERS
+            dashMeter = DashRules.gain(dashMeter, DashRules.MILESTONE_GAIN)
+        }
         if (comboTimer > 0f) {
             comboTimer = RunnerRules3D.comboTimerAfter(comboTimer, dt)
             if (comboTimer == 0f) combo = 0
@@ -540,6 +607,7 @@ fun Rollo3DRunScreen(
                         val gain = (if (cell.kind == CellKind.GEM) 5L else 1L) * multiplier
                         coins += gain
                         score += gain * 15L
+                        dashMeter = DashRules.gain(dashMeter, DashRules.COIN_GAIN)
                         if (combo % 10 == 0 && multiplier > 1L) {
                             status = "COMBO x$multiplier"
                             statusTimer = 1.4f
@@ -554,7 +622,11 @@ fun Rollo3DRunScreen(
                     cell.resolved = true
                     combo = RunnerRules3D.comboAfterDamage()
                     comboTimer = 0f
-                    if (invincibleTimer > 0f) {
+                    if (dashTimer > 0f) {
+                        coins += 2L
+                        score += 80L
+                        puff = 1f
+                    } else if (invincibleTimer > 0f) {
                         puff = 1f
                     } else if (shieldReady) {
                         shieldReady = false
@@ -608,12 +680,14 @@ fun Rollo3DRunScreen(
             .background(skyBottom)
             .pointerInput(runKey, finished, paused) {
                 if (finished || paused) return@pointerInput
+                var lastTapAt = 0L
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         var dx = 0f
                         var dy = 0f
                         var previous = down.position
+                        var lastUptime = down.uptimeMillis
                         var pressed = true
                         while (pressed) {
                             val event = awaitPointerEvent()
@@ -625,20 +699,47 @@ fun Rollo3DRunScreen(
                                 previous = change.position
                                 dx += delta.x
                                 dy += delta.y
+                                lastUptime = change.uptimeMillis
                             }
                         }
+                        val heldMs = (lastUptime - down.uptimeMillis).coerceAtLeast(0L)
                         when {
-                            abs(dx) > 46f && abs(dx) > abs(dy) -> changeLane(if (dx > 0f) 1 else -1)
+                            abs(dx) > 46f && abs(dx) > abs(dy) -> {
+                                changeLane(if (dx > 0f) 1 else -1)
+                                tilt = if (dx > 0f) -5f else 5f
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                puff = 0.6f
+                            }
                             dy < -46f -> jump()
                             dy > 46f -> slide()
-                            abs(dx) < 26f && abs(dy) < 26f -> jump()
+                            heldMs >= 380L -> {
+                                holdSeconds = heldMs / 1000f
+                                dash()
+                            }
+                            abs(dx) < 26f && abs(dy) < 26f -> {
+                                val now = down.uptimeMillis
+                                if (lastTapAt != 0L && now - lastTapAt < 320L) {
+                                    dash()
+                                    lastTapAt = 0L
+                                } else {
+                                    lastTapAt = now
+                                }
+                            }
                         }
                     }
                 }
             }
             .testTag("rollo3d_track")
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                    rotationZ = tilt * 0.25f,
+                    scaleX = 1.03f,
+                    scaleY = 1.03f
+                )
+        ) {
             val w = size.width
             val h = size.height
 
@@ -1100,6 +1201,11 @@ fun Rollo3DRunScreen(
                     )
                 }
 
+                if (dashTimer > 0f) {
+                    drawCircle(Color(0xFFFDE047).copy(alpha = 0.32f), r * 1.7f, Offset(c.x - r * 0.2f, c.y))
+                    drawCircle(Color(0xFF67E8F9).copy(alpha = 0.26f), r * 1.25f, Offset(c.x - r * 1.05f, c.y + r * 0.2f))
+                    drawCircle(Color.White.copy(alpha = 0.20f), r * 0.9f, Offset(c.x - r * 1.8f, c.y + r * 0.32f))
+                }
                 if (speedTimer > 0f || invincibleTimer > 0f) {
                     drawCircle(Color(0xFFFDE047).copy(alpha = 0.20f), r * 1.5f, Offset(c.x - r * 0.35f, c.y))
                     drawCircle(Color.White.copy(alpha = 0.18f), r * 1.2f, Offset(c.x - r * 0.6f, c.y + r * 0.1f))
@@ -1329,6 +1435,98 @@ fun Rollo3DRunScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color.Black.copy(alpha = 0.28f))
                         .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        // Dash meter and button
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+                .width(130.dp)
+        ) {
+            Text(
+                text = if (DashRules.isFull(dashMeter)) "DASH READY" else "DASH ${dashMeter.toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (DashRules.isFull(dashMeter)) Color(0xFFFDE047) else Color.White
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 3.dp)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.35f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(dashMeter / DashRules.MAX)
+                        .background(if (DashRules.isFull(dashMeter)) Color(0xFFFDE047) else CyanPulse)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(if (DashRules.isFull(dashMeter)) GoldCoin else Color.Black.copy(alpha = 0.35f))
+                .clickable { dash() }
+                .testTag("rollo3d_dash"),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (DashRules.isFull(dashMeter)) "DASH" else "${dashMeter.toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (DashRules.isFull(dashMeter)) Color(0xFF10131F) else Color.White
+            )
+        }
+
+        if (distance < 26f && !finished && !paused) {
+            val steps = listOf(
+                "Swipe left / right to change lanes",
+                "Swipe up to jump · again to double jump",
+                "Swipe down to slide · again in the air to slam",
+                "Collect coins to fill the DASH meter",
+                "Dodge rocks, logs, spikes and blades",
+                "Double tap or press DASH when it is full",
+                "Hold, then release, for a longer dash"
+            )
+            val step = (distance / 3.6f).toInt().coerceIn(0, steps.lastIndex)
+            val bob = rememberInfiniteTransition(label = "tutorialHand")
+            val handOffset by bob.animateFloat(
+                initialValue = -12f,
+                targetValue = 12f,
+                animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+                label = "handOffset"
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 104.dp, start = 16.dp, end = 16.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(13.dp, 24.dp)
+                        .graphicsLayer(translationX = handOffset)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.92f))
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = steps[step],
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
                 )
             }
         }
