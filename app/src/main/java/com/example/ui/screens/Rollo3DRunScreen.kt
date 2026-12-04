@@ -185,6 +185,50 @@ fun Rollo3DRunScreen(
     val hillTop = Color(GeneticsEngine.parseHexSafe(level.hillTopHex))
     val hillBottom = Color(GeneticsEngine.parseHexSafe(level.hillBottomHex))
     val accent = Color(GeneticsEngine.parseHexSafe(level.ridgeAccentHex))
+    val petPrimary = Color(GeneticsEngine.parseHexSafe(activePet?.primaryColorHex ?: "#38BDF8"))
+    val petSecondary = Color(GeneticsEngine.parseHexSafe(activePet?.secondaryColorHex ?: "#E0F2FE"))
+    val petDark = Color(petPrimary.red * 0.62f, petPrimary.green * 0.62f, petPrimary.blue * 0.62f)
+    val biomeName = level.title.lowercase()
+    val foliageMid = when {
+        biomeName.contains("candy") -> Color(0xFFFF8AC8)
+        biomeName.contains("crystal") -> Color(0xFF7DD3FC)
+        biomeName.contains("volcano") -> Color(0xFFB91C1C)
+        biomeName.contains("galaxy") -> Color(0xFF8B5CF6)
+        biomeName.contains("sky") -> Color(0xFF93C5FD)
+        else -> Color(0xFF2F8F4E)
+    }
+    val foliageLight = when {
+        biomeName.contains("candy") -> Color(0xFFFFC1E3)
+        biomeName.contains("crystal") -> Color(0xFFCFFAFE)
+        biomeName.contains("volcano") -> Color(0xFFF97316)
+        biomeName.contains("galaxy") -> Color(0xFFC4B5FD)
+        biomeName.contains("sky") -> Color(0xFFE0F2FE)
+        else -> Color(0xFF5CD68A)
+    }
+    val foliageToast = when {
+        biomeName.contains("candy") -> Color(0xFFFFE4F1)
+        biomeName.contains("crystal") -> Color(0xFFA5F3FC)
+        biomeName.contains("volcano") -> Color(0xFFFDE047)
+        biomeName.contains("galaxy") -> Color(0xFFE9D5FF)
+        biomeName.contains("sky") -> Color(0xFFFFFFFF)
+        else -> Color(0xFF3BB35F)
+    }
+    val trunkColor = when {
+        biomeName.contains("candy") -> Color(0xFFD97706)
+        biomeName.contains("crystal") -> Color(0xFF475569)
+        biomeName.contains("volcano") -> Color(0xFF3F3F46)
+        biomeName.contains("galaxy") -> Color(0xFF4C1D95)
+        biomeName.contains("sky") -> Color(0xFF94A3B8)
+        else -> Color(0xFF8B5E3C)
+    }
+    val bloomColor = when {
+        biomeName.contains("candy") -> Color(0xFFF9A8D4)
+        biomeName.contains("crystal") -> Color(0xFF67E8F9)
+        biomeName.contains("volcano") -> Color(0xFFFDBA74)
+        biomeName.contains("galaxy") -> Color(0xFFC084FC)
+        biomeName.contains("sky") -> Color(0xFFFFFFFF)
+        else -> Color(0xFFFDE68A)
+    }
 
     var runKey by remember { mutableIntStateOf(0) }
     var distance by remember(runKey) { mutableFloatStateOf(0f) }
@@ -755,16 +799,19 @@ fun Rollo3DRunScreen(
                 fovY = (62f * PI / 180f).toFloat()
             )
 
+            // The road slowly snakes left and right instead of running perfectly straight.
+            fun bend(z: Float): Float = sin((distance + z) * 0.008f) * z * 0.05f
+            fun shift(point: Vec3): Vec3 = Vec3(point.x + bend(point.z), point.y, point.z)
             fun project(x: Float, y: Float, z: Float) =
-                Projection3D.project(Vec3(x, y, z), camera, w, h)
+                Projection3D.project(Vec3(x + bend(z), y, z), camera, w, h)
 
             val faces = ArrayList<Face>(180)
             val objectFaces = ArrayList<Face>(72)
             fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: Color, into: MutableList<Face> = faces) {
-                val pa = Projection3D.project(a, camera, w, h) ?: return
-                val pb = Projection3D.project(b, camera, w, h) ?: return
-                val pc = Projection3D.project(c, camera, w, h) ?: return
-                val pd = Projection3D.project(d, camera, w, h) ?: return
+                val pa = Projection3D.project(shift(a), camera, w, h) ?: return
+                val pb = Projection3D.project(shift(b), camera, w, h) ?: return
+                val pc = Projection3D.project(shift(c), camera, w, h) ?: return
+                val pd = Projection3D.project(shift(d), camera, w, h) ?: return
                 into.add(
                     Face(
                         points = listOf(
@@ -779,9 +826,9 @@ fun Rollo3DRunScreen(
                 )
             }
             fun tri(a: Vec3, b: Vec3, c: Vec3, color: Color, into: MutableList<Face> = faces) {
-                val pa = Projection3D.project(a, camera, w, h) ?: return
-                val pb = Projection3D.project(b, camera, w, h) ?: return
-                val pc = Projection3D.project(c, camera, w, h) ?: return
+                val pa = Projection3D.project(shift(a), camera, w, h) ?: return
+                val pb = Projection3D.project(shift(b), camera, w, h) ?: return
+                val pc = Projection3D.project(shift(c), camera, w, h) ?: return
                 into.add(
                     Face(
                         points = listOf(Offset(pa.x, pa.y), Offset(pb.x, pb.y), Offset(pc.x, pc.y)),
@@ -945,14 +992,14 @@ fun Rollo3DRunScreen(
                 if (heightPx < 3f) continue
                 val trunkWidth = (base.scale * 0.18f).coerceAtLeast(1f)
                 drawRect(
-                    color = Color(0xFF8B5E3C),
+                    color = trunkColor,
                     topLeft = Offset(base.x - trunkWidth / 2f, base.y - heightPx * 0.45f),
                     size = Size(trunkWidth, heightPx * 0.45f)
                 )
                 val canopy = (base.scale * 0.9f).coerceAtLeast(2f)
-                drawCircle(Color(0xFF2F8F4E), canopy, Offset(base.x, base.y - heightPx * 0.58f))
-                drawCircle(Color(0xFF3BB35F), canopy * 0.78f, Offset(base.x - canopy * 0.25f, base.y - heightPx * 0.72f))
-                drawCircle(Color(0xFF5CD68A), canopy * 0.52f, Offset(base.x + canopy * 0.3f, base.y - heightPx * 0.84f))
+                drawCircle(foliageMid, canopy, Offset(base.x, base.y - heightPx * 0.58f))
+                drawCircle(foliageToast, canopy * 0.78f, Offset(base.x - canopy * 0.25f, base.y - heightPx * 0.72f))
+                drawCircle(foliageLight, canopy * 0.52f, Offset(base.x + canopy * 0.3f, base.y - heightPx * 0.84f))
             }
 
             // Flowers on the verge
@@ -964,7 +1011,7 @@ fun Rollo3DRunScreen(
                 val x = side * (2.0f + ((index * 29) % 100) / 100f * 1.3f)
                 val p = project(x, Terrain3D.height(distance + z) + 0.05f, z) ?: continue
                 val r = (p.scale * 0.06f).coerceIn(1f, 7f)
-                drawCircle(if (index % 2 == 0) Color(0xFFFDE68A) else Color(0xFFF9A8D4), r, Offset(p.x, p.y))
+                drawCircle(if (index % 2 == 0) bloomColor else foliageLight, r, Offset(p.x, p.y))
             }
 
             // Coins, gems, power-ups and boulders, far to near
@@ -1179,16 +1226,30 @@ fun Rollo3DRunScreen(
                     drawCircle(Color.White.copy(alpha = 0.18f), r * 1.2f, Offset(c.x - r * 0.6f, c.y + r * 0.1f))
                 }
 
+                for (fluff in 0 until 8) {
+                    val angle = (fluff / 8f) * 2f * PI.toFloat()
+                    drawCircle(
+                        petPrimary.copy(alpha = 0.55f),
+                        r * 0.30f,
+                        Offset(c.x + cos(angle) * r * 0.86f, c.y + sin(angle) * r * 0.78f * squash)
+                    )
+                }
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFBFDBFE), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+                        colors = listOf(petSecondary, petPrimary, petDark),
                         center = Offset(c.x - r * 0.32f, c.y - r * 0.36f),
                         radius = r * 1.35f
                     ),
                     topLeft = Offset(c.x - r, c.y - r * squash),
                     size = Size(r * 2f, r * 2f * squash)
                 )
-                drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.5f), r * 0.55f, Offset(c.x - r * 0.05f, c.y + r * 0.36f))
+                drawCircle(petSecondary.copy(alpha = 0.55f), r * 0.55f, Offset(c.x - r * 0.05f, c.y + r * 0.36f))
+                drawOval(
+                    color = Color(0xFF4ADE80),
+                    topLeft = Offset(c.x - r * 0.10f, c.y - r * 1.02f),
+                    size = Size(r * 0.20f, r * 0.34f)
+                )
+                drawCircle(accent, r * 0.10f, Offset(c.x + r * 0.05f, c.y - r * 1.06f))
 
                 val eyeRoll = rollAngle * (PI.toFloat() / 180f)
                 val eyeDx = r * 0.36f
@@ -1203,6 +1264,7 @@ fun Rollo3DRunScreen(
                         Offset(ex + cos(eyeRoll) * eyeR * 0.22f, c.y + eyeDy + sin(eyeRoll) * eyeR * 0.22f)
                     )
                     drawCircle(Color.White, eyeR * 0.18f, Offset(ex - eyeR * 0.16f, c.y + eyeDy - eyeR * 0.22f))
+                    drawCircle(Color.White, eyeR * 0.09f, Offset(ex + eyeR * 0.28f, c.y + eyeDy + eyeR * 0.20f))
                 }
                 drawCircle(Color(0xFFFF9BB0).copy(alpha = 0.45f), r * 0.16f, Offset(c.x - r * 0.64f, c.y + r * 0.22f))
                 drawCircle(Color(0xFFFF9BB0).copy(alpha = 0.45f), r * 0.16f, Offset(c.x + r * 0.64f, c.y + r * 0.22f))
