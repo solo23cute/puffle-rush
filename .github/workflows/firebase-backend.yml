@@ -8,11 +8,12 @@ name: Firebase backend
 #   variable FIREBASE_ANDROID_APP_ID    e.g. 1:713692620244:android:dc03e5734cbb764f2ba241
 #   variable FIREBASE_WEB_CLIENT_ID     the app's default_web_client_id (public client id)
 #   variable APK_SHA1                   the signing certificate the APK ships with
-# Without the variables the readback still checks rules and provider state and reports the
-# certificate/clientId checks as skipped.
+# The manual readback job runs a preflight step first and fails with the name of every missing
+# secret or variable, before it tries to authenticate.
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -58,6 +59,26 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Preflight readback credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_WEB_CLIENT_ID: ${{ vars.FIREBASE_WEB_CLIENT_ID }}
+          APK_SHA1: ${{ vars.APK_SHA1 }}
+        run: |
+          missing=()
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then missing+=("secret FIREBASE_SERVICE_ACCOUNT (service account JSON)"); fi
+          if [ -z "$FIREBASE_ANDROID_APP_ID" ]; then missing+=("variable FIREBASE_ANDROID_APP_ID"); fi
+          if [ -z "$FIREBASE_WEB_CLIENT_ID" ]; then missing+=("variable FIREBASE_WEB_CLIENT_ID"); fi
+          if [ -z "$APK_SHA1" ]; then missing+=("variable APK_SHA1"); fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Readback cannot run: ${#missing[@]} setting(s) missing. Add them under Settings -> Secrets and variables -> Actions."
+            for item in "${missing[@]}"; do
+              echo "::error::missing $item"
+            done
+            exit 1
+          fi
+          echo "Readback credentials present: FIREBASE_SERVICE_ACCOUNT, FIREBASE_ANDROID_APP_ID, FIREBASE_WEB_CLIENT_ID, APK_SHA1"
       - uses: google-github-actions/auth@v2
         id: auth
         with:
