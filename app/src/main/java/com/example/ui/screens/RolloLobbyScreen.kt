@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Science
@@ -60,6 +61,7 @@ import com.example.data.model.UserProfile
 import com.example.domain.DailyModifier
 import com.example.domain.GeneticsEngine
 import com.example.domain.PowerUpKind
+import com.example.domain.PuffleStatSystem
 import com.example.domain.TrailStyle
 import com.example.ui.components.BiomeStage
 import com.example.ui.components.GameNavTile
@@ -72,6 +74,7 @@ import com.example.ui.components.PuffleAvatarCanvas
 import com.example.ui.components.RecordTile
 import com.example.ui.components.TrackBar
 import com.example.ui.components.biomeAccent
+import com.example.ui.components.gameHex
 import com.example.ui.components.idleBob
 import com.example.ui.model.PuffleState
 import com.example.ui.theme.CoralPop
@@ -108,6 +111,7 @@ fun RolloLobbyScreen(
     onPlay: () -> Unit,
     onOpenWorlds: () -> Unit,
     onOpenShop: () -> Unit,
+    onOpenPuffles: () -> Unit,
     onOpenKeeper: () -> Unit,
     onSelectPet: (String) -> Unit,
     onCareAction: (PetRecord, CareAction) -> Unit,
@@ -117,6 +121,9 @@ fun RolloLobbyScreen(
     modifier: Modifier = Modifier
 ) {
     val accent = currentLevel.biomeAccent()
+    val rarity = PuffleStatSystem.rarityOf(activePet)
+    val rarityAccent = gameHex(rarity.accentHex)
+    val stats = remember(activePet) { PuffleStatSystem.statsFor(activePet) }
     var showOrbGuide by remember { mutableStateOf(false) }
 
     Column(
@@ -192,11 +199,18 @@ fun RolloLobbyScreen(
                                 )
                             }
                         }
-                        MetaPill(
-                            text = "Best ${bestDistanceMeters}m",
-                            accent = GoldCoin,
-                            icon = Icons.Filled.Toll
-                        )
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            MetaPill(
+                                text = "${rarity.label} · Power ${stats.power}",
+                                accent = rarityAccent,
+                                filled = true
+                            )
+                            MetaPill(
+                                text = "Best ${bestDistanceMeters}m",
+                                accent = GoldCoin,
+                                icon = Icons.Filled.Toll
+                            )
+                        }
                     }
 
                     Row(
@@ -244,7 +258,7 @@ fun RolloLobbyScreen(
                 modifier = Modifier.testTag("start_rollo_run_button")
             )
 
-            // Three doors out of the lobby
+            // Four doors out of the lobby, two per row so captions never crush on a small phone
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GameNavTile(
                     icon = Icons.Filled.Public,
@@ -262,6 +276,16 @@ fun RolloLobbyScreen(
                     onClick = onOpenShop,
                     modifier = Modifier.weight(1f).testTag("lobby_shop")
                 )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameNavTile(
+                    icon = Icons.Filled.Pets,
+                    title = "Puffles",
+                    caption = "Roster · stats",
+                    accent = rarityAccent,
+                    onClick = onOpenPuffles,
+                    modifier = Modifier.weight(1f).testTag("lobby_puffles")
+                )
                 GameNavTile(
                     icon = Icons.Filled.Favorite,
                     title = "Keeper",
@@ -270,6 +294,36 @@ fun RolloLobbyScreen(
                     onClick = onOpenKeeper,
                     modifier = Modifier.weight(1f).testTag("roll_to_sanctuary_button")
                 )
+            }
+
+            // What this Puffle actually rolls with
+            GamePanel(padding = 12.dp) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RecordTile(
+                        label = "Speed",
+                        value = "${stats.speed}",
+                        accent = CyanPulse,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RecordTile(
+                        label = "Jump",
+                        value = "${stats.jump}",
+                        accent = MintGlow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RecordTile(
+                        label = "Luck",
+                        value = "${stats.luck}",
+                        accent = GoldCoin,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RecordTile(
+                        label = "Coins",
+                        value = "+${stats.coinBonus}%",
+                        accent = rarityAccent,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             // Pet switcher

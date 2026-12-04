@@ -91,6 +91,8 @@ import com.example.domain.DailyModifier
 import com.example.domain.GeneticsEngine
 import com.example.domain.PowerUpEffects
 import com.example.domain.PowerUpKind
+import com.example.domain.PuffleStatSystem
+import com.example.domain.StatEffects
 import com.example.domain.PowerUpSpawner
 import com.example.domain.PowerUpTimers
 import com.example.domain.TrailStyle
@@ -121,7 +123,7 @@ import kotlin.random.Random
 private enum class RunnerState { READY, RUNNING, FINISHED }
 
 /** Between-run destinations: the lobby, the world map and the shop are each their own page. */
-private enum class HubPage { HOME, WORLDS, SHOP }
+private enum class HubPage { HOME, WORLDS, BESTIARY, SHOP }
 
 private enum class PickupKind {
     COIN,
@@ -263,6 +265,7 @@ fun RolloRushScreen(
     val hasPrism = hasAbilityPrism || juicePrism
 
     val petWellCaredFor = puffleState.hunger >= 50L && puffleState.hygiene >= 50L && puffleState.happiness >= 50L
+    val petStats = remember(activePet) { PuffleStatSystem.statsFor(activePet) }
 
     var runnerState by remember { mutableStateOf(RunnerState.READY) }
     var hubPage by remember { mutableStateOf(HubPage.HOME) }
@@ -482,7 +485,8 @@ fun RolloRushScreen(
 
     fun awardCoins(baseCoins: Long): Long {
         val buffed = PowerUpEffects.coinAward(baseCoins, powerTimers)
-        val awarded = (buffed * todayModifier.coinMultiplier).roundToLong()
+        val personal = StatEffects.coins(buffed, petStats)
+        val awarded = (personal * todayModifier.coinMultiplier).roundToLong()
         coinsCollected += awarded
         return awarded
     }
@@ -491,7 +495,7 @@ fun RolloRushScreen(
         if (runnerState != RunnerState.RUNNING) return
         val prismJumpBoost = if (PowerJuice.PRISM_STAR in latestJuices) 1.15f else 1.0f
         val jumpPower = prismJumpBoost * PowerUpEffects.jumpMultiplier(powerTimers) *
-            (if (hasAirAce) 1.15f else 1f)
+            (if (hasAirAce) 1.15f else 1f) * StatEffects.jumpMultiplier(petStats)
         val maxJumps = if (hasDoubleBounce) 2 else 1
         if (playerNormY <= 8f) {
             playerVelY = (780f + (rollMomentum - 1f) * 145f) * jumpPower
@@ -519,8 +523,8 @@ fun RolloRushScreen(
             bonusRolls--
         }
         val turboNow = hasAbilityTurbo || (PowerJuice.TURBO_BERRY in latestJuices)
-        dashTimer = if (turboNow) 1.22f else 0.85f
-        dashCooldown = if (turboNow) 2.1f else 3.2f
+        dashTimer = StatEffects.boostSeconds(if (turboNow) 1.22f else 0.85f, petStats)
+        dashCooldown = (if (turboNow) 2.1f else 3.2f) * StatEffects.dashCooldownMultiplier(petStats)
         rollMomentum = (rollMomentum + 0.52f).coerceAtMost(2.6f)
         SoundEngine.play(
             when {
@@ -658,7 +662,7 @@ fun RolloRushScreen(
 
                 val isFever = feverTimer > 0f
                 val baseSpeed = (if (hasFrost) 0.45f else 0.49f) * (if (turboNow) 1.18f else 1f) *
-                    (if (hasHastePaws) 1.08f else 1f)
+                    (if (hasHastePaws) 1.08f else 1f) * StatEffects.speedMultiplier(petStats)
                 val dashBoost = if (dashTimer > 0f) 1.56f else 1f
                 val feverBoost = if (isFever) 1.35f else 1f
                 val speed = (baseSpeed + (distanceMeters / 1700f).coerceAtMost(0.28f)) *
@@ -723,7 +727,9 @@ fun RolloRushScreen(
                 }
 
                 // Vertical Gravity + Aero Glide + Landing Perfect Slide
-                val glideFactor = (if (hasGlide && !isHoldingDive && playerVelY < 0f) 690f else 1920f) * gravityBuff
+                val glideFactor = (if (hasGlide && !isHoldingDive && playerVelY < 0f) {
+                    690f * StatEffects.glideGravityMultiplier(petStats)
+                } else 1920f) * gravityBuff
                 playerVelY -= glideFactor * dt
                 playerNormY += playerVelY * dt
                 if (playerNormY <= 0f) {
@@ -871,8 +877,9 @@ fun RolloRushScreen(
                 // Move & Collect Pickups
                 val juiceMagnetActive = magnetNow || isFever
                 val magnetActive = juiceMagnetActive || coinMagnet != null
-                val magnetRangeX = coinMagnet?.rangeX ?: if (juiceMagnetActive) 0.27f else 0.078f
-                val magnetRangeY = coinMagnet?.rangeY ?: if (juiceMagnetActive) 150f else 56f
+                val magnetBoost = StatEffects.magnetRangeMultiplier(petStats)
+                val magnetRangeX = (coinMagnet?.rangeX ?: if (juiceMagnetActive) 0.27f else 0.078f) * magnetBoost
+                val magnetRangeY = (coinMagnet?.rangeY ?: if (juiceMagnetActive) 150f else 56f) * magnetBoost
                 val magnetPullRate = coinMagnet?.pullRate ?: 8.5f
                 for (i in pickups.indices.reversed()) {
                     val c = pickups[i]
@@ -1085,6 +1092,10 @@ fun RolloRushScreen(
                     SoundEngine.play(SoundEffect.UI_CLICK)
                     hubPage = HubPage.SHOP
                 },
+                onOpenPuffles = {
+                    SoundEngine.play(SoundEffect.UI_CLICK)
+                    hubPage = HubPage.BESTIARY
+                },
                 onOpenKeeper = {
                     SoundEngine.play(SoundEffect.DASH_BURST)
                     (onOpenShop ?: onEnterSanctuary)()
@@ -1112,6 +1123,11 @@ fun RolloRushScreen(
                 activePet = activePet,
                 onSelectLevel = onSelectLevel,
                 onPlay = { resetAndStart() },
+                onBack = { backToLobby() }
+            )
+            HubPage.BESTIARY -> PuffleBestiaryScreen(
+                profile = profile,
+                activePet = activePet,
                 onBack = { backToLobby() }
             )
             HubPage.SHOP -> RolloShopScreen(
