@@ -264,7 +264,6 @@ fun Rollo3DRunScreen(
     var runKey by remember { mutableIntStateOf(0) }
     var distance by remember(runKey) { mutableFloatStateOf(0f) }
     var speed by remember(runKey) { mutableFloatStateOf(BASE_SPEED_3D) }
-    var playerLane by remember(runKey) { mutableIntStateOf(0) }
     var playerX by remember(runKey) { mutableFloatStateOf(0f) }
     var playerY by remember(runKey) { mutableFloatStateOf(0f) }
     var velY by remember(runKey) { mutableFloatStateOf(0f) }
@@ -380,15 +379,6 @@ fun Rollo3DRunScreen(
         SoundEngine.play(SoundEffect.CARE_PLAY)
     }
 
-    fun changeLane(direction: Int) {
-        if (finished || paused) return
-        val next = (playerLane + direction).coerceIn(-1, 1)
-        if (next != playerLane) {
-            playerLane = next
-            SoundEngine.play(SoundEffect.UI_CLICK)
-        }
-    }
-
     fun applyPower(power: Power3D) {
         when (power) {
             Power3D.MAGNET -> magnetTimer = power.seconds
@@ -492,13 +482,13 @@ fun Rollo3DRunScreen(
             StatEffects.speedMultiplier(petStats)
         distance += speed * dt
 
-        playerX += (RunnerLanes.x(playerLane) - playerX) * (dt * 12f).coerceAtMost(1f)
+        playerX = playerX.coerceIn(-2.4f, 2.4f)
 
         val prevY = playerY
         var support = 0f
         for (cell in cells) {
             val obstacle = cell.kind.obstacle ?: continue
-            if (cell.lane != playerLane) continue
+            if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) > 0.75f) continue
             val z = cell.worldZ - distance
             if (kotlin.math.abs(z) > 0.75f) continue
             val top = obstacle.height
@@ -583,7 +573,7 @@ fun Rollo3DRunScreen(
             val obstacle = cell.kind.obstacle
             when {
                 cell.kind == CellKind.BOSS_ORB -> {
-                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 1.6f) {
+                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.6f) {
                         cell.resolved = true
                         val fight = boss
                         if (fight != null && fight.collectOrb()) {
@@ -596,7 +586,7 @@ fun Rollo3DRunScreen(
                 }
                 cell.kind == CellKind.BOSS_SHOT -> {
                     // Grounded Puffles take the hit; a jump clears the shot.
-                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 0.9f && invuln <= 0f) {
+                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 0.9f && invuln <= 0f) {
                         cell.resolved = true
                         if (invincibleTimer > 0f) {
                             puff = 1f
@@ -614,14 +604,14 @@ fun Rollo3DRunScreen(
                     }
                 }
                 power != null -> {
-                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 1.5f) {
+                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.8f && abs(z) < 1.0f && playerY < 1.5f) {
                         cell.resolved = true
                         applyPower(power)
                         SoundEngine.play(SoundEffect.UI_CONFIRM)
                     }
                 }
                 cell.kind.isCapsule -> {
-                    if (cell.lane == playerLane && abs(z) < 1.1f && playerY + 0.6f > cell.y - 0.9f) {
+                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f && abs(z) < 1.1f && playerY + 0.6f > cell.y - 0.9f) {
                         cell.resolved = true
                         val reward = pickCapsuleReward()
                         capsuleSpecies.add(reward)
@@ -632,7 +622,7 @@ fun Rollo3DRunScreen(
                     }
                 }
                 cell.kind.care != null -> {
-                    if (cell.lane == playerLane && abs(z) < 1.0f && abs((playerY + 0.35f) - cell.y) < 1.1f) {
+                    if (kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f && abs(z) < 1.0f && abs((playerY + 0.35f) - cell.y) < 1.1f) {
                         val care = cell.kind.care
                         cell.resolved = true
                         hungerGain += care.hunger
@@ -652,7 +642,7 @@ fun Rollo3DRunScreen(
                 }
                 obstacle == null -> {
                     val magnetHit = magnetTimer > 0f && z in 0f..14f
-                    val laneHit = cell.lane == playerLane || magnetHit
+                    val laneHit = kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f || magnetHit
                     val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
                     if (laneHit && heightHit && abs(z) < 1.15f) {
                         cell.resolved = true
@@ -664,7 +654,7 @@ fun Rollo3DRunScreen(
                     }
                 }
                 !cell.resolved &&
-                    cell.lane == playerLane &&
+                    kotlin.math.abs(RunnerLanes.x(cell.lane) - playerX) < 0.85f &&
                     abs(z) < 0.95f &&
                     playerY < obstacle.height - 0.06f -> {
                     cell.resolved = true
@@ -750,14 +740,17 @@ fun Rollo3DRunScreen(
                                 dy += delta.y
                             }
                         }
-                        when {
-                            abs(dx) > 46f && abs(dx) > abs(dy) -> {
-                                changeLane(if (dx > 0f) 1 else -1)
-                                tilt = if (dx > 0f) -5f else 5f
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                puff = 0.6f
-                            }
-                            dy < -46f -> jump()
+                        val totalDx = dx
+                        val totalDy = dy
+                        if (abs(totalDx) > 24f && abs(totalDx) > abs(totalDy)) {
+                            playerX = (playerX + totalDx * 0.0045f).coerceIn(-2.4f, 2.4f)
+                            tilt = (totalDx * -0.08f).coerceIn(-6f, 6f)
+                        } else if (totalDy < -46f) {
+                            jump()
+                        }
+                        if (abs(totalDx) > 46f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            puff = 0.6f
                         }
                     }
                 }
