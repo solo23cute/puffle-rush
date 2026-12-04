@@ -221,6 +221,38 @@ fun Rollo3DRunScreen(
         biomeName.contains("sky") -> Color(0xFF94A3B8)
         else -> Color(0xFF8B5E3C)
     }
+    val pathLight = when {
+        biomeName.contains("candy") -> Color(0xFFFFE4F1)
+        biomeName.contains("crystal") -> Color(0xFFE0F2FE)
+        biomeName.contains("volcano") -> Color(0xFF78716C)
+        biomeName.contains("galaxy") -> Color(0xFF3730A3)
+        biomeName.contains("sky") -> Color(0xFFF8FAFC)
+        else -> Color(0xFFD8C08A)
+    }
+    val pathDark = when {
+        biomeName.contains("candy") -> Color(0xFFFBCFE8)
+        biomeName.contains("crystal") -> Color(0xFFBAE6FD)
+        biomeName.contains("volcano") -> Color(0xFF57534E)
+        biomeName.contains("galaxy") -> Color(0xFF312E81)
+        biomeName.contains("sky") -> Color(0xFFE2E8F0)
+        else -> Color(0xFFCEB57E)
+    }
+    val groundLight = when {
+        biomeName.contains("candy") -> Color(0xFFB9F6CA)
+        biomeName.contains("crystal") -> Color(0xFFA7F3D0)
+        biomeName.contains("volcano") -> Color(0xFF7C2D12)
+        biomeName.contains("galaxy") -> Color(0xFF4C1D95)
+        biomeName.contains("sky") -> Color(0xFFBAE6FD)
+        else -> Color(0xFF3FA65A)
+    }
+    val groundDark = when {
+        biomeName.contains("candy") -> Color(0xFF86EFAC)
+        biomeName.contains("crystal") -> Color(0xFF6EE7B7)
+        biomeName.contains("volcano") -> Color(0xFF431407)
+        biomeName.contains("galaxy") -> Color(0xFF2E1065)
+        biomeName.contains("sky") -> Color(0xFF7DD3FC)
+        else -> Color(0xFF37995A)
+    }
     val bloomColor = when {
         biomeName.contains("candy") -> Color(0xFFF9A8D4)
         biomeName.contains("crystal") -> Color(0xFF67E8F9)
@@ -864,13 +896,13 @@ fun Rollo3DRunScreen(
 
             // Road, lanes and grass verge
             val segment = 3.0f
-            val grassLight = Color(0xFF3FA65A)
-            val grassDark = Color(0xFF37995A)
+            val grassLight = groundLight
+            val grassDark = groundDark
             for (i in 0 until 34) {
                 val near = -2.4f + i * segment
                 val far = near + segment
                 val parity = (((distance / segment).toInt() + i) % 2) == 0
-                val pathColor = if (parity) Color(0xFFD8C08A) else Color(0xFFCEB57E)
+                val pathColor = if (parity) pathLight else pathDark
                 val nearY = Terrain3D.height(distance + near)
                 val farY = Terrain3D.height(distance + far)
                 quad(
