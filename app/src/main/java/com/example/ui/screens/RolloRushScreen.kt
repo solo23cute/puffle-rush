@@ -318,6 +318,7 @@ fun RolloRushScreen(
     val petWellCaredFor = puffleState.hunger >= 50L && puffleState.hygiene >= 50L && puffleState.happiness >= 50L
 
     var runnerState by remember { mutableStateOf(RunnerState.READY) }
+    var in3DRun by remember { mutableStateOf(false) }
     var hubPage by remember { mutableStateOf(HubPage.HOME) }
     var health by remember { mutableIntStateOf(MAX_HEALTH) }
     var invulnTimer by remember { mutableFloatStateOf(0f) }
@@ -378,9 +379,39 @@ fun RolloRushScreen(
     val keeper = remember(keeperXp) { KeeperProgress(keeperXp) }
     val skillPoints = remember(keeper, training) { keeper.skillPointsAvailable(training) }
     val petStats = remember(activePet, training) { PuffleStatSystem.statsFor(activePet, training) }
+
     val todayDay = remember { DailyChallenge.todayDay() }
     val todayModifier = remember { DailyModifier.forDay(todayDay) }
     var dailyDone by remember { mutableStateOf(progressStore.dailyDoneOn(todayDay)) }
+
+    /** 3D runs still feed the same wallet, career best and keeper XP as the 2.5D runs. */
+    fun bank3DRun(distanceMeters: Long, runScore: Long, runCoins: Long) {
+        if (distanceMeters <= 0L) return
+        val earned = RunRewards.coinsEarned(runCoins, distanceMeters)
+        val xpGain = KeeperLevels.xpForRun(earned, distanceMeters, 0)
+        keeperXp = progressStore.addKeeperXp(xpGain)
+        onRunCompleted(activePet, runScore, earned, 0L, 0L, 0L, emptyList())
+        val record = progressStore.recordRun(distanceMeters, runScore)
+        bestDistance = record.bestDistanceMeters
+        careerBestScore = record.bestScore
+        totalRuns = record.totalRuns
+        if (progressStore.completeDailyIfEligible(todayDay, distanceMeters)) dailyDone = true
+    }
+
+    if (in3DRun) {
+        Rollo3DRunScreen(
+            activePet = activePet,
+            petStats = petStats,
+            level = currentLevel,
+            bestDistanceMeters = bestDistance,
+            onBankRun = { runDistance, runScore, runCoins -> bank3DRun(runDistance, runScore, runCoins) },
+            onExit = {
+                in3DRun = false
+                hubPage = HubPage.HOME
+            }
+        )
+        return
+    }
     var lastRunSummary by remember { mutableStateOf<RolloRunSummary?>(null) }
     var reduceMotion by remember { mutableStateOf(progressStore.reduceMotion) }
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
@@ -1182,7 +1213,7 @@ fun RolloRushScreen(
                 hapticsEnabled = hapticsEnabled,
                 tipsSeen = tipsSeen,
                 petWellCaredFor = petWellCaredFor,
-                onPlay = { resetAndStart() },
+                onPlay = { in3DRun = true },
                 onOpenWorlds = {
                     SoundEngine.play(SoundEffect.UI_CLICK)
                     hubPage = HubPage.WORLDS
@@ -1221,7 +1252,7 @@ fun RolloRushScreen(
                 bestDistanceMeters = bestDistance,
                 activePet = activePet,
                 onSelectLevel = onSelectLevel,
-                onPlay = { resetAndStart() },
+                onPlay = { in3DRun = true },
                 onBack = { backToLobby() }
             )
             HubPage.BESTIARY -> PuffleBestiaryScreen(

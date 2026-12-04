@@ -1,0 +1,88 @@
+package com.example
+
+import com.example.domain.Camera3D
+import com.example.domain.Obstacle3D
+import com.example.domain.Projection3D
+import com.example.domain.RunnerLanes
+import com.example.domain.Vec3
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+
+class Runner3DTest {
+
+    private val camera = Camera3D(
+        position = Vec3(0f, 1.8f, -4f),
+        pitch = 0f,
+        fovY = (PI / 2).toFloat()
+    )
+
+    @Test
+    fun aPointStraightAheadProjectsToTheScreenCentre() {
+        val point = Projection3D.project(Vec3(0f, 1.8f, 0f), camera, width = 1000f, height = 800f)
+
+        requireNotNull(point)
+        assertEquals(500f, point.x, 0.01f)
+        assertEquals(400f, point.y, 0.01f)
+        assertEquals(100f, point.scale, 0.01f)
+    }
+
+    @Test
+    fun distanceShrinksWhatTheCameraSees() {
+        val near = Projection3D.project(Vec3(0f, 1.8f, 0f), camera, 1000f, 800f)!!
+        val far = Projection3D.project(Vec3(0f, 1.8f, 6f), camera, 1000f, 800f)!!
+
+        assertTrue(far.scale < near.scale)
+        assertTrue(far.depth > near.depth)
+    }
+
+    @Test
+    fun pointsBehindTheCameraAreCulled() {
+        assertNull(Projection3D.project(Vec3(0f, 1.8f, -20f), camera, 1000f, 800f))
+    }
+
+    @Test
+    fun lateralPositionMovesAcrossTheScreen() {
+        val left = Projection3D.project(Vec3(-1.1f, 1.8f, 0f), camera, 1000f, 800f)!!
+        val right = Projection3D.project(Vec3(1.1f, 1.8f, 0f), camera, 1000f, 800f)!!
+
+        assertTrue(left.x < 500f)
+        assertTrue(right.x > 500f)
+        assertEquals(1000f - right.x, left.x, 0.01f)
+    }
+
+    @Test
+    fun theCameraTiltLiftsTheHorizon() {
+        val tilted = camera.copy(pitch = 0.17f)
+        val level = Projection3D.project(Vec3(0f, 0f, 60f), camera, 1000f, 800f)!!
+        val pitched = Projection3D.project(Vec3(0f, 0f, 60f), tilted, 1000f, 800f)!!
+
+        assertTrue(pitched.y < level.y)
+    }
+
+    @Test
+    fun lanesSitSymmetricAroundTheCentre() {
+        assertEquals(0f, RunnerLanes.x(0), 0.0001f)
+        assertEquals(-RunnerLanes.SPACING, RunnerLanes.x(-1), 0.0001f)
+        assertEquals(RunnerLanes.SPACING, RunnerLanes.x(1), 0.0001f)
+        assertEquals(RunnerLanes.SPACING, RunnerLanes.x(9), 0.0001f)
+        assertEquals(-RunnerLanes.SPACING, RunnerLanes.x(-9), 0.0001f)
+    }
+
+    @Test
+    fun obstacleDamageMatchesTheDesignSheet() {
+        assertEquals(10, Obstacle3D.ROCK.damage)
+        assertEquals(15, Obstacle3D.LOG.damage)
+        assertEquals(25, Obstacle3D.SPIKE.damage)
+        assertEquals(40, Obstacle3D.BOULDER.damage)
+        assertTrue(Obstacle3D.BOULDER.height > Obstacle3D.ROCK.height)
+    }
+
+    @Test
+    fun aBlockedSpawnStillLeavesAFreeLane() {
+        assertEquals(0, RunnerLanes.freeLane(listOf(-1, 1)))
+        assertEquals(-1, RunnerLanes.freeLane(listOf(0)))
+    }
+}

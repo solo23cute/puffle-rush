@@ -1,0 +1,1029 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Toll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.audio.SoundEffect
+import com.example.audio.SoundEngine
+import com.example.data.catalog.GameCatalog
+import com.example.data.model.PetRecord
+import com.example.data.model.PuffleStats
+import com.example.data.model.SanctuaryLevel
+import com.example.domain.Camera3D
+import com.example.domain.GeneticsEngine
+import com.example.domain.Obstacle3D
+import com.example.domain.Projection3D
+import com.example.domain.RunRewards
+import com.example.domain.RunnerLanes
+import com.example.domain.StatEffects
+import com.example.domain.Vec3
+import com.example.ui.components.GamePanel
+import com.example.ui.components.GamePrimaryButton
+import com.example.ui.components.MicroLabel
+import com.example.ui.theme.CoralPop
+import com.example.ui.theme.CyanPulse
+import com.example.ui.theme.GoldCoin
+import com.example.ui.theme.MintGlow
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+private const val MAX_HEALTH_3D = 100
+private const val GRAVITY_3D = 26f
+private const val BASE_SPEED_3D = 7.4f
+private const val ROAD_HALF_WIDTH = 1.65f
+
+private data class Face(val points: List<Offset>, val color: Color, val depth: Float)
+
+private enum class Power3D(val label: String, val color: Color, val seconds: Float) {
+    MAGNET("MAGNET", Color(0xFF22D3EE), 10f),
+    SHIELD("SHIELD", Color(0xFFA3E635), 0f),
+    SPEED("SPEED", Color(0xFFF472B6), 7f),
+    STAR("INVINCIBLE", Color(0xFFFDE047), 6f)
+}
+
+private enum class CellKind(val obstacle: Obstacle3D? = null, val power: Power3D? = null) {
+    COIN,
+    GEM,
+    ROCK(Obstacle3D.ROCK),
+    LOG(Obstacle3D.LOG),
+    SPIKE(Obstacle3D.SPIKE),
+    BOULDER(Obstacle3D.BOULDER),
+    POWER_MAGNET(power = Power3D.MAGNET),
+    POWER_SHIELD(power = Power3D.SHIELD),
+    POWER_SPEED(power = Power3D.SPEED),
+    POWER_STAR(power = Power3D.STAR);
+
+    val isPickup: Boolean get() = obstacle == null
+    val height: Float get() = obstacle?.height ?: 0f
+}
+
+private data class Cell(
+    val kind: CellKind,
+    val lane: Int,
+    val worldZ: Float,
+    val y: Float = 0.62f,
+    var resolved: Boolean = false
+)
+
+/**
+ * The 3D endless runner: a perspective-projected road, three lanes, jumping and double jumping,
+ * coins, power-ups and four obstacle types with the design sheet's damage values.
+ */
+@Composable
+fun Rollo3DRunScreen(
+    activePet: PetRecord?,
+    petStats: PuffleStats,
+    level: SanctuaryLevel,
+    bestDistanceMeters: Long,
+    onBankRun: (distanceMeters: Long, score: Long, coinsCollected: Long) -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val skyTop = Color(GeneticsEngine.parseHexSafe(level.skyTopHex))
+    val skyBottom = Color(GeneticsEngine.parseHexSafe(level.skyBottomHex))
+    val hillTop = Color(GeneticsEngine.parseHexSafe(level.hillTopHex))
+    val hillBottom = Color(GeneticsEngine.parseHexSafe(level.hillBottomHex))
+    val accent = Color(GeneticsEngine.parseHexSafe(level.ridgeAccentHex))
+
+    var runKey by remember { mutableIntStateOf(0) }
+    var distance by remember(runKey) { mutableFloatStateOf(0f) }
+    var speed by remember(runKey) { mutableFloatStateOf(BASE_SPEED_3D) }
+    var playerLane by remember(runKey) { mutableIntStateOf(0) }
+    var playerX by remember(runKey) { mutableFloatStateOf(0f) }
+    var playerY by remember(runKey) { mutableFloatStateOf(0f) }
+    var velY by remember(runKey) { mutableFloatStateOf(0f) }
+    var jumpsLeft by remember(runKey) { mutableIntStateOf(2) }
+    var rollAngle by remember(runKey) { mutableFloatStateOf(0f) }
+    var bounceClock by remember(runKey) { mutableFloatStateOf(0f) }
+    var health by remember(runKey) { mutableIntStateOf(MAX_HEALTH_3D) }
+    var coins by remember(runKey) { mutableLongStateOf(0L) }
+    var score by remember(runKey) { mutableLongStateOf(0L) }
+    var invuln by remember(runKey) { mutableFloatStateOf(0f) }
+    var magnetTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var speedTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var invincibleTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var shieldReady by remember(runKey) { mutableStateOf(false) }
+    var flash by remember(runKey) { mutableFloatStateOf(0f) }
+    var puff by remember(runKey) { mutableFloatStateOf(0f) }
+    var status by remember(runKey) { mutableStateOf("") }
+    var statusTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var paused by remember(runKey) { mutableStateOf(false) }
+    var finished by remember(runKey) { mutableStateOf(false) }
+    var banked by remember(runKey) { mutableStateOf(false) }
+    var nextSpawnZ by remember(runKey) { mutableFloatStateOf(32f) }
+    val cells = remember(runKey) { mutableStateListOf<Cell>() }
+
+    fun jump() {
+        if (finished || paused || jumpsLeft <= 0) return
+        val mult = StatEffects.jumpMultiplier(petStats)
+        velY = if (jumpsLeft == 2) 8.7f * mult else 7.9f * mult
+        jumpsLeft -= 1
+        puff = 1f
+        SoundEngine.play(SoundEffect.CARE_PLAY)
+    }
+
+    fun changeLane(direction: Int) {
+        if (finished || paused) return
+        val next = (playerLane + direction).coerceIn(-1, 1)
+        if (next != playerLane) {
+            playerLane = next
+            SoundEngine.play(SoundEffect.UI_CLICK)
+        }
+    }
+
+    fun applyPower(power: Power3D) {
+        when (power) {
+            Power3D.MAGNET -> magnetTimer = power.seconds
+            Power3D.SHIELD -> shieldReady = true
+            Power3D.SPEED -> speedTimer = power.seconds
+            Power3D.STAR -> invincibleTimer = power.seconds
+        }
+        status = "${power.label} ACTIVE"
+        statusTimer = 2.4f
+    }
+
+    fun endRun() {
+        if (finished) return
+        finished = true
+        paused = false
+        SoundEngine.play(SoundEffect.UI_CANCEL)
+        if (!banked) {
+            banked = true
+            onBankRun(distance.toLong(), score, coins)
+        }
+    }
+
+    fun spawnAhead() {
+        while (nextSpawnZ < distance + 78f) {
+            val z = nextSpawnZ
+            val roll = Random.nextFloat()
+            when {
+                roll < 0.15f -> {
+                    val powers = CellKind.entries.filter { it.power != null }
+                    cells.add(Cell(powers.random(), Random.nextInt(-1, 2), z, y = 1.15f))
+                }
+                roll < 0.58f -> {
+                    val lane = Random.nextInt(-1, 2)
+                    val high = Random.nextFloat() < 0.30f
+                    for (i in 0 until 5) {
+                        val kind = if (i == 2 && Random.nextFloat() < 0.24f) CellKind.GEM else CellKind.COIN
+                        cells.add(Cell(kind, lane, z + i * 1.6f, y = if (high) 1.4f else 0.62f))
+                    }
+                }
+                else -> {
+                    val blocked = mutableSetOf<Int>()
+                    val count = if (distance > 220f && Random.nextFloat() < 0.42f) 2 else 1
+                    repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
+                    val obstacles = CellKind.entries.filter { it.obstacle != null }
+                    blocked.forEach { lane -> cells.add(Cell(obstacles.random(), lane, z)) }
+                }
+            }
+            nextSpawnZ = z + 12f + Random.nextFloat() * 6f
+        }
+    }
+
+    fun step(dt: Float) {
+        if (finished || paused) return
+
+        speed = (BASE_SPEED_3D + (distance / 240f).coerceAtMost(6.8f)) *
+            (if (speedTimer > 0f) 1.45f else 1f) *
+            StatEffects.speedMultiplier(petStats)
+        distance += speed * dt
+
+        playerX += (RunnerLanes.x(playerLane) - playerX) * (dt * 12f).coerceAtMost(1f)
+
+        velY -= GRAVITY_3D * dt
+        playerY += velY * dt
+        if (playerY <= 0f) {
+            playerY = 0f
+            velY = 0f
+            jumpsLeft = 2
+        }
+
+        rollAngle = (rollAngle + speed * dt * 62f) % 360f
+        bounceClock += dt
+        if (invuln > 0f) invuln = (invuln - dt).coerceAtLeast(0f)
+        if (flash > 0f) flash = (flash - dt).coerceAtLeast(0f)
+        if (puff > 0f) puff = (puff - dt * 2.4f).coerceAtLeast(0f)
+        if (magnetTimer > 0f) magnetTimer = (magnetTimer - dt).coerceAtLeast(0f)
+        if (speedTimer > 0f) speedTimer = (speedTimer - dt).coerceAtLeast(0f)
+        if (invincibleTimer > 0f) invincibleTimer = (invincibleTimer - dt).coerceAtLeast(0f)
+        if (statusTimer > 0f) statusTimer = (statusTimer - dt).coerceAtLeast(0f)
+
+        score = distance.toLong() * 4L + coins * 15L
+        spawnAhead()
+
+        for (i in cells.indices.reversed()) {
+            val cell = cells[i]
+            val z = cell.worldZ - distance
+            val power = cell.kind.power
+            val obstacle = cell.kind.obstacle
+            when {
+                power != null -> {
+                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 1.5f) {
+                        cell.resolved = true
+                        applyPower(power)
+                        SoundEngine.play(SoundEffect.UI_CONFIRM)
+                    }
+                }
+                obstacle == null -> {
+                    val magnetHit = magnetTimer > 0f && z in 0f..14f
+                    val laneHit = cell.lane == playerLane || magnetHit
+                    val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
+                    if (laneHit && heightHit && abs(z) < 1.15f) {
+                        cell.resolved = true
+                        val gain = if (cell.kind == CellKind.GEM) 5L else 1L
+                        coins += gain
+                        score += gain * 15L
+                        SoundEngine.play(SoundEffect.COIN_PICKUP)
+                    }
+                }
+                !cell.resolved &&
+                    cell.lane == playerLane &&
+                    abs(z) < 0.95f &&
+                    playerY < obstacle.height -> {
+                    cell.resolved = true
+                    if (invincibleTimer > 0f) {
+                        puff = 1f
+                    } else if (shieldReady) {
+                        shieldReady = false
+                        invuln = 0.9f
+                        SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
+                        status = "SHIELD BLOCKED"
+                        statusTimer = 1.6f
+                    } else {
+                        health = (health - obstacle.damage).coerceAtLeast(0)
+                        invuln = 0.95f
+                        flash = 0.8f
+                        SoundEngine.play(SoundEffect.UI_CANCEL)
+                        status = "-${obstacle.damage} HP"
+                        statusTimer = 1.6f
+                        if (health <= 0) endRun()
+                    }
+                }
+            }
+        }
+
+        cells.removeAll { cell ->
+            cell.worldZ - distance < -4f || (cell.kind.isPickup && cell.resolved)
+        }
+    }
+
+    LaunchedEffect(runKey) {
+        var lastNanos = 0L
+        while (!finished) {
+            withFrameNanos { nanos ->
+                if (lastNanos == 0L) {
+                    lastNanos = nanos
+                } else {
+                    val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    lastNanos = nanos
+                    if (!paused) step(dt)
+                }
+            }
+        }
+    }
+
+    BackHandler {
+        if (finished || paused) onExit() else paused = true
+    }
+
+    val earnedCoins = RunRewards.coinsEarned(coins, distance.toLong())
+    val best = maxOf(bestDistanceMeters, distance.toLong())
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(skyBottom)
+            .pointerInput(runKey, finished, paused) {
+                if (finished || paused) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var dx = 0f
+                        var dy = 0f
+                        var previous = down.position
+                        var pressed = true
+                        while (pressed) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null || !change.pressed) {
+                                pressed = false
+                            } else {
+                                val delta = change.position - previous
+                                previous = change.position
+                                dx += delta.x
+                                dy += delta.y
+                            }
+                        }
+                        when {
+                            abs(dx) > 46f && abs(dx) > abs(dy) -> changeLane(if (dx > 0f) 1 else -1)
+                            dy < -46f -> jump()
+                            abs(dx) < 26f && abs(dy) < 26f -> jump()
+                        }
+                    }
+                }
+            }
+            .testTag("rollo3d_track")
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to skyTop,
+                    0.55f to skyBottom,
+                    1f to hillBottom
+                ),
+                size = size
+            )
+
+            // Sun and haze
+            drawCircle(Color(0xFFFFF6C2).copy(alpha = 0.20f), h * 0.11f, Offset(w * 0.76f, h * 0.15f))
+            drawCircle(Color(0xFFFFF6C2).copy(alpha = 0.85f), h * 0.055f, Offset(w * 0.76f, h * 0.15f))
+
+            // Distant rolling hills with parallax
+            fun drawHills(baseY: Float, amplitude: Float, color: Color, scroll: Float) {
+                val path = Path()
+                path.moveTo(0f, h)
+                path.lineTo(0f, baseY)
+                val stepPx = w / 14f
+                val phase = (distance * scroll) / 80f
+                var x = 0f
+                while (x <= w + stepPx) {
+                    val y = baseY - sin((x / w) * 9.4f + phase) * amplitude
+                    path.lineTo(x, y)
+                    x += stepPx
+                }
+                path.lineTo(w, h)
+                path.close()
+                drawPath(path, color)
+            }
+            drawHills(h * 0.34f, h * 0.030f, hillTop.copy(alpha = 0.55f), 0.35f)
+            drawHills(h * 0.375f, h * 0.024f, hillBottom.copy(alpha = 0.85f), 0.7f)
+
+            val camera = Camera3D(
+                position = Vec3(playerX * 0.32f, 1.8f + playerY * 0.18f, -4.2f),
+                pitch = 0.17f,
+                fovY = (62f * PI / 180f).toFloat()
+            )
+
+            fun project(x: Float, y: Float, z: Float) =
+                Projection3D.project(Vec3(x, y, z), camera, w, h)
+
+            val faces = ArrayList<Face>(180)
+            val objectFaces = ArrayList<Face>(72)
+            fun quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, color: Color, into: MutableList<Face> = faces) {
+                val pa = Projection3D.project(a, camera, w, h) ?: return
+                val pb = Projection3D.project(b, camera, w, h) ?: return
+                val pc = Projection3D.project(c, camera, w, h) ?: return
+                val pd = Projection3D.project(d, camera, w, h) ?: return
+                into.add(
+                    Face(
+                        points = listOf(
+                            Offset(pa.x, pa.y),
+                            Offset(pb.x, pb.y),
+                            Offset(pc.x, pc.y),
+                            Offset(pd.x, pd.y)
+                        ),
+                        color = color,
+                        depth = (pa.depth + pb.depth + pc.depth + pd.depth) / 4f
+                    )
+                )
+            }
+            fun tri(a: Vec3, b: Vec3, c: Vec3, color: Color, into: MutableList<Face> = faces) {
+                val pa = Projection3D.project(a, camera, w, h) ?: return
+                val pb = Projection3D.project(b, camera, w, h) ?: return
+                val pc = Projection3D.project(c, camera, w, h) ?: return
+                into.add(
+                    Face(
+                        points = listOf(Offset(pa.x, pa.y), Offset(pb.x, pb.y), Offset(pc.x, pc.y)),
+                        color = color,
+                        depth = (pa.depth + pb.depth + pc.depth) / 3f
+                    )
+                )
+            }
+
+            fun addBox(
+                cx: Float,
+                z: Float,
+                width: Float,
+                height: Float,
+                depth: Float,
+                top: Color,
+                side: Color,
+                front: Color,
+                into: MutableList<Face> = faces
+            ) {
+                val x0 = cx - width / 2f
+                val x1 = cx + width / 2f
+                val z0 = z - depth / 2f
+                val z1 = z + depth / 2f
+                quad(Vec3(x0, 0f, z0), Vec3(x1, 0f, z0), Vec3(x1, height, z0), Vec3(x0, height, z0), front, into)
+                quad(Vec3(x0, height, z0), Vec3(x1, height, z0), Vec3(x1, height, z1), Vec3(x0, height, z1), top, into)
+                quad(Vec3(x1, 0f, z0), Vec3(x1, 0f, z1), Vec3(x1, height, z1), Vec3(x1, height, z0), side, into)
+                quad(Vec3(x0, 0f, z0), Vec3(x0, 0f, z1), Vec3(x0, height, z1), Vec3(x0, height, z0), side, into)
+            }
+
+            // Road, lanes and grass verge
+            val segment = 3.0f
+            val grassLight = Color(0xFF3FA65A)
+            val grassDark = Color(0xFF37995A)
+            for (i in 0 until 34) {
+                val near = -2.4f + i * segment
+                val far = near + segment
+                val parity = (((distance / segment).toInt() + i) % 2) == 0
+                val pathColor = if (parity) Color(0xFFD8C08A) else Color(0xFFCEB57E)
+                quad(
+                    Vec3(-ROAD_HALF_WIDTH, 0f, near),
+                    Vec3(ROAD_HALF_WIDTH, 0f, near),
+                    Vec3(ROAD_HALF_WIDTH, 0f, far),
+                    Vec3(-ROAD_HALF_WIDTH, 0f, far),
+                    pathColor
+                )
+                quad(
+                    Vec3(-18f, 0f, near),
+                    Vec3(-ROAD_HALF_WIDTH, 0f, near),
+                    Vec3(-ROAD_HALF_WIDTH, 0f, far),
+                    Vec3(-18f, 0f, far),
+                    if (parity) grassDark else grassLight
+                )
+                quad(
+                    Vec3(ROAD_HALF_WIDTH, 0f, near),
+                    Vec3(18f, 0f, near),
+                    Vec3(18f, 0f, far),
+                    Vec3(ROAD_HALF_WIDTH, 0f, far),
+                    if (parity) grassDark else grassLight
+                )
+                if (i % 2 == 0) {
+                    for (laneLine in listOf(-RunnerLanes.SPACING / 2f, RunnerLanes.SPACING / 2f)) {
+                        quad(
+                            Vec3(laneLine - 0.035f, 0.01f, near),
+                            Vec3(laneLine + 0.035f, 0.01f, near),
+                            Vec3(laneLine + 0.035f, 0.01f, near + 1.2f),
+                            Vec3(laneLine - 0.035f, 0.01f, near + 1.2f),
+                            Color(0xFFFFF7DD).copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
+
+            // Obstacles built from 3D boxes and pyramids
+            val near = cells.filter { it.kind.obstacle != null && it.kind != CellKind.BOULDER }
+            near.forEach { cell ->
+                val z = cell.worldZ - distance
+                if (z < -0.8f || z > 70f) return@forEach
+                val cx = RunnerLanes.x(cell.lane)
+                when (cell.kind) {
+                    CellKind.ROCK -> addBox(cx, z, 0.75f, 0.55f, 0.7f, Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF7C8A9C), objectFaces)
+                    CellKind.LOG -> addBox(cx, z, 1.55f, 0.52f, 0.55f, Color(0xFFC08552), Color(0xFF8B5E3C), Color(0xFF9C6B45), objectFaces)
+                    CellKind.SPIKE -> {
+                        val apex = Vec3(cx, 0.82f, z)
+                        val left = Vec3(cx - 0.35f, 0f, z - 0.35f)
+                        val right = Vec3(cx + 0.35f, 0f, z - 0.35f)
+                        val backRight = Vec3(cx + 0.35f, 0f, z + 0.35f)
+                        val backLeft = Vec3(cx - 0.35f, 0f, z + 0.35f)
+                        tri(left, right, apex, CoralPop, objectFaces)
+                        tri(right, backRight, apex, Color(0xFFB3455A), objectFaces)
+                        tri(backLeft, left, apex, Color(0xFFB3455A), objectFaces)
+                    }
+                    else -> Unit
+                }
+            }
+
+            fun paint(facesToDraw: List<Face>) {
+                facesToDraw.forEach { face ->
+                    val path = Path()
+                    path.moveTo(face.points[0].x, face.points[0].y)
+                    for (index in 1 until face.points.size) {
+                        path.lineTo(face.points[index].x, face.points[index].y)
+                    }
+                    path.close()
+                    drawPath(path, face.color)
+                }
+            }
+
+            faces.sortByDescending { it.depth }
+            paint(faces)
+            objectFaces.sortByDescending { it.depth }
+            paint(objectFaces)
+
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    1f to hillBottom.copy(alpha = 0.92f),
+                    startY = h * 0.30f,
+                    endY = h * 0.40f
+                ),
+                topLeft = Offset(0f, h * 0.30f),
+                size = Size(w, h * 0.12f)
+            )
+
+            // Roadside trees
+            val treeSpacing = 7f
+            val firstTree = (distance / treeSpacing).toInt()
+            for (i in 0 until 11) {
+                val index = firstTree + i
+                val z = index * treeSpacing - distance
+                if (z < 0.5f || z > 62f) continue
+                val side = if (index % 2 == 0) -1f else 1f
+                val offset = ((index * 37) % 100) / 100f
+                val x = side * (2.9f + offset * 2.4f)
+                val base = project(x, 0f, z) ?: continue
+                val top = project(x, 3.1f, z) ?: continue
+                val heightPx = base.y - top.y
+                if (heightPx < 3f) continue
+                val trunkWidth = (base.scale * 0.18f).coerceAtLeast(1f)
+                drawRect(
+                    color = Color(0xFF8B5E3C),
+                    topLeft = Offset(base.x - trunkWidth / 2f, base.y - heightPx * 0.45f),
+                    size = Size(trunkWidth, heightPx * 0.45f)
+                )
+                val canopy = (base.scale * 0.9f).coerceAtLeast(2f)
+                drawCircle(Color(0xFF2F8F4E), canopy, Offset(base.x, base.y - heightPx * 0.58f))
+                drawCircle(Color(0xFF3BB35F), canopy * 0.78f, Offset(base.x - canopy * 0.25f, base.y - heightPx * 0.72f))
+                drawCircle(Color(0xFF5CD68A), canopy * 0.52f, Offset(base.x + canopy * 0.3f, base.y - heightPx * 0.84f))
+            }
+
+            // Flowers on the verge
+            for (i in 0 until 16) {
+                val index = (distance / 5f).toInt() + i
+                val z = index * 5f - distance + ((index * 13) % 5) * 0.4f
+                if (z < -2f || z > 40f) continue
+                val side = if (index % 3 == 0) -1f else 1f
+                val x = side * (2.0f + ((index * 29) % 100) / 100f * 1.3f)
+                val p = project(x, 0.05f, z) ?: continue
+                val r = (p.scale * 0.06f).coerceIn(1f, 7f)
+                drawCircle(if (index % 2 == 0) Color(0xFFFDE68A) else Color(0xFFF9A8D4), r, Offset(p.x, p.y))
+            }
+
+            // Coins, gems, power-ups and boulders, far to near
+            val drawable = cells.filter { it.kind.obstacle == null || it.kind == CellKind.BOULDER }
+                .sortedByDescending { it.worldZ }
+            drawable.forEach { cell ->
+                val z = cell.worldZ - distance
+                if (z < -0.8f || z > 70f) return@forEach
+                val x = RunnerLanes.x(cell.lane)
+                val p = project(x, cell.y, z) ?: return@forEach
+                when (cell.kind) {
+                    CellKind.COIN -> {
+                        val spin = ((distance * 130f) + cell.worldZ * 40f) * (PI.toFloat() / 180f)
+                        val halfW = (p.scale * 0.28f * abs(cos(spin))).coerceAtLeast(p.scale * 0.05f)
+                        val halfH = p.scale * 0.28f
+                        drawCircle(GoldCoin.copy(alpha = 0.22f), halfH * 1.8f, Offset(p.x, p.y))
+                        drawOval(GoldCoin, Offset(p.x - halfW, p.y - halfH), Size(halfW * 2f, halfH * 2f))
+                        drawOval(
+                            Color(0xFFFDE68A),
+                            Offset(p.x - halfW * 0.45f, p.y - halfH * 0.45f),
+                            Size(halfW * 0.9f, halfH * 0.9f)
+                        )
+                    }
+                    CellKind.GEM -> {
+                        val r = (p.scale * 0.3f).coerceAtLeast(2f)
+                        val diamond = Path().apply {
+                            moveTo(p.x, p.y - r)
+                            lineTo(p.x + r * 0.8f, p.y)
+                            lineTo(p.x, p.y + r)
+                            lineTo(p.x - r * 0.8f, p.y)
+                            close()
+                        }
+                        drawPath(diamond, CyanPulse)
+                        drawPath(diamond, Color.White.copy(alpha = 0.6f), style = Stroke(width = 2f))
+                    }
+                    CellKind.BOULDER -> {
+                        val r = (p.scale * 0.55f).coerceAtLeast(4f)
+                        drawOval(
+                            Color.Black.copy(alpha = 0.22f),
+                            Offset(p.x - r * 0.9f, p.y - r * 0.2f),
+                            Size(r * 1.8f, r * 0.4f)
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                listOf(Color(0xFF94A3B8), Color(0xFF475569)),
+                                center = Offset(p.x - r * 0.3f, p.y - r * 0.35f),
+                                radius = r * 1.3f
+                            ),
+                            radius = r,
+                            center = Offset(p.x, p.y)
+                        )
+                        drawCircle(
+                            color = Color(0xFF1E293B).copy(alpha = 0.6f),
+                            radius = r * 0.5f,
+                            center = Offset(p.x + r * 0.25f, p.y + r * 0.1f),
+                            style = Stroke(width = 2.5f)
+                        )
+                    }
+                    else -> {
+                        val power = cell.kind.power ?: return@forEach
+                        val r = (p.scale * 0.34f).coerceAtLeast(3f)
+                        drawCircle(power.color.copy(alpha = 0.22f), r * 1.9f, Offset(p.x, p.y))
+                        val diamond = Path().apply {
+                            moveTo(p.x, p.y - r * 1.25f)
+                            lineTo(p.x + r, p.y)
+                            lineTo(p.x, p.y + r * 1.25f)
+                            lineTo(p.x - r, p.y)
+                            close()
+                        }
+                        drawPath(diamond, power.color)
+                        drawPath(diamond, Color.White.copy(alpha = 0.7f), style = Stroke(width = 2f))
+                    }
+                }
+            }
+
+            // Jump puff ring at the Puffle's feet
+            if (puff > 0f) {
+                val foot = project(playerX, 0f, 0f)
+                if (foot != null) {
+                    drawOval(
+                        Color.White.copy(alpha = puff * 0.35f),
+                        topLeft = Offset(foot.x - foot.scale * 0.45f * (1.4f - puff), foot.y - foot.scale * 0.1f),
+                        size = Size(
+                            foot.scale * 0.9f * (1.4f - puff),
+                            foot.scale * 0.22f * (1.4f - puff)
+                        ),
+                        style = Stroke(width = 3f)
+                    )
+                }
+            }
+
+            // The Puffle itself
+            val bounce = if (playerY <= 0.01f) abs(sin(bounceClock * 7f)) * 0.05f else 0f
+            val center = project(playerX, playerY + 0.38f + bounce, 0f)
+            if (center != null) {
+                val r = (center.scale * 0.38f).coerceAtLeast(10f)
+                val c = Offset(center.x, center.y)
+
+                val ground = project(playerX, 0f, 0f)
+                if (ground != null) {
+                    drawOval(
+                        Color.Black.copy(alpha = 0.26f),
+                        Offset(ground.x - r * 0.95f, ground.y - r * 0.2f),
+                        Size(r * 1.9f, r * 0.42f)
+                    )
+                }
+
+                if (speedTimer > 0f || invincibleTimer > 0f) {
+                    drawCircle(Color(0xFFFDE047).copy(alpha = 0.20f), r * 1.5f, Offset(c.x - r * 0.35f, c.y))
+                    drawCircle(Color.White.copy(alpha = 0.18f), r * 1.2f, Offset(c.x - r * 0.6f, c.y + r * 0.1f))
+                }
+
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFFBFDBFE), Color(0xFF3B82F6), Color(0xFF1D4ED8)),
+                        center = Offset(c.x - r * 0.32f, c.y - r * 0.36f),
+                        radius = r * 1.35f
+                    ),
+                    radius = r,
+                    center = c
+                )
+                drawCircle(Color(0xFFE0F2FE).copy(alpha = 0.5f), r * 0.55f, Offset(c.x - r * 0.05f, c.y + r * 0.36f))
+
+                val eyeRoll = rollAngle * (PI.toFloat() / 180f)
+                val eyeDx = r * 0.36f
+                val eyeDy = -r * 0.16f
+                val eyeR = r * 0.30f
+                for (side in listOf(-1f, 1f)) {
+                    val ex = c.x + side * eyeDx
+                    drawCircle(Color.White, eyeR, Offset(ex, c.y + eyeDy))
+                    drawCircle(
+                        Color(0xFF0F172A),
+                        eyeR * 0.55f,
+                        Offset(ex + cos(eyeRoll) * eyeR * 0.22f, c.y + eyeDy + sin(eyeRoll) * eyeR * 0.22f)
+                    )
+                    drawCircle(Color.White, eyeR * 0.18f, Offset(ex - eyeR * 0.16f, c.y + eyeDy - eyeR * 0.22f))
+                }
+                drawCircle(Color(0xFFFF9BB0).copy(alpha = 0.45f), r * 0.16f, Offset(c.x - r * 0.64f, c.y + r * 0.22f))
+                drawCircle(Color(0xFFFF9BB0).copy(alpha = 0.45f), r * 0.16f, Offset(c.x + r * 0.64f, c.y + r * 0.22f))
+
+                if (invincibleTimer > 0f || invuln > 0f) {
+                    drawCircle(
+                        color = if (invincibleTimer > 0f) Color(0xFFFDE047) else Color.White,
+                        radius = r * 1.22f,
+                        center = c,
+                        style = Stroke(width = 4f)
+                    )
+                }
+            }
+
+            if (flash > 0f) {
+                drawRect(Color(0xFFFF3B30).copy(alpha = flash * 0.32f))
+            }
+
+
+        }
+
+        // HUD
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "${distance.toInt()}m",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${score} pts · ${activePet?.let { GameCatalog.getSpecies(it.speciesId).name } ?: "Puffle"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.82f)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.32f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Toll, contentDescription = null, tint = GoldCoin, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "$coins",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            paused = !paused
+                            SoundEngine.play(SoundEffect.UI_CLICK)
+                        },
+                        modifier = Modifier.size(38.dp).testTag("rollo3d_pause")
+                    ) {
+                        Icon(
+                            imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            contentDescription = if (paused) "Resume" else "Pause",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag("rollo3d_health"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.Favorite, contentDescription = null, tint = CoralPop, modifier = Modifier.size(14.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(health.toFloat() / MAX_HEALTH_3D.toFloat())
+                            .background(
+                                when {
+                                    health > 60 -> MintGlow
+                                    health > 30 -> GoldCoin
+                                    else -> CoralPop
+                                }
+                            )
+                    )
+                }
+                Text(
+                    text = "$health",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+
+            if (magnetTimer > 0f || speedTimer > 0f || invincibleTimer > 0f || shieldReady) {
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (magnetTimer > 0f) hudChip("MAGNET ${magnetTimer.toInt()}s", CyanPulse)
+                    if (speedTimer > 0f) hudChip("SPEED ${speedTimer.toInt()}s", Color(0xFFF472B6))
+                    if (invincibleTimer > 0f) hudChip("STAR ${invincibleTimer.toInt()}s", GoldCoin)
+                    if (shieldReady) hudChip("SHIELD", Color(0xFFA3E635))
+                }
+            }
+
+            if (statusTimer > 0f) {
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.4f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+
+            if (distance < 45f && !finished) {
+                Text(
+                    text = "Swipe left / right to switch lanes · tap to jump (double jump!)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.Black.copy(alpha = 0.28f))
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        if (paused && !finished) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(20.dp)
+                        .widthIn(max = 320.dp)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MicroLabel("Green Meadows · 3D", color = Color(0xFFFFE58A))
+                    Text("Paused", style = MaterialTheme.typography.displaySmall, color = Color.White)
+                    Text(
+                        "${distance.toInt()}m · $score pts · $coins coins",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary
+                    )
+                    GamePrimaryButton(
+                        text = "Resume",
+                        onClick = {
+                            paused = false
+                            SoundEngine.play(SoundEffect.UI_CONFIRM)
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("rollo3d_resume"),
+                        height = 50.dp
+                    )
+                    Text(
+                        text = "Lobby",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier
+                            .clickable { onExit() }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        if (finished) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(18.dp)
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GamePanel(accent = accent.copy(alpha = 0.6f), padding = 14.dp) {
+                        MicroLabel("Run complete", color = Color(0xFFFFE58A))
+                        Text(
+                            text = "${distance.toInt()}m",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "$score points · $coins coins collected",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextSecondary
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "+$earnedCoins coins banked (${RunRewards.distanceBonusCoins(distance.toLong())} distance bonus)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = GoldCoin
+                        )
+                        Text(
+                            text = "Best ${best}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyanPulse
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        GamePrimaryButton(
+                            text = "Play again",
+                            onClick = {
+                                SoundEngine.play(SoundEffect.UI_CONFIRM)
+                                runKey++
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("rollo3d_play_again"),
+                            accent = accent,
+                            height = 52.dp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Back to lobby",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clickable { onExit() }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun hudChip(text: String, accent: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF090D1F),
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.92f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    )
+}
