@@ -2,6 +2,7 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -13,6 +14,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -34,6 +36,29 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     addAuthStateListener(listener)
     awaitClose { removeAuthStateListener(listener) }
 }
+
+/**
+ * Credential Manager needs the host Activity, but Compose may hand us a ContextThemeWrapper.
+ */
+private fun Context.findHostActivity(): Activity? {
+    var candidate: Context? = this
+    while (candidate is ContextWrapper) {
+        if (candidate is Activity) return candidate
+        candidate = candidate.baseContext
+    }
+    return candidate as? Activity
+}
+
+/**
+ * Both Google credential options return a CustomCredential; the "Sign in with Google" button flow
+ * tags its result with a separate type string even though the payload is the same ID token.
+ */
+private fun CustomCredential.googleIdToken(): String? =
+    if (type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL || type == TYPE_GOOGLE_ID_TOKEN_SIWG_CREDENTIAL) {
+        GoogleIdTokenCredential.createFrom(data).idToken
+    } else {
+        null
+    }
 
 fun attemptAutoSignIn(
     context: Context,
@@ -60,11 +85,15 @@ fun attemptAutoSignIn(
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
         .build()
+    val activityContext = context.findHostActivity()
+    if (activityContext == null) {
+        onUnauthenticated()
+        return
+    }
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(context, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+            val token = (credentialManager.getCredential(activityContext, request).credential as? CustomCredential)?.googleIdToken()
+            if (token != null) {
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
@@ -96,11 +125,10 @@ fun onGoogleSignInClicked(
         .build()
     scope.launch {
         try {
-            val activityContext = context as? Activity
+            val activityContext = context.findHostActivity()
                 ?: throw IllegalStateException("Google Sign-In requires an Activity context.")
-            val cred = credentialManager.getCredential(activityContext, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+            val token = (credentialManager.getCredential(activityContext, request).credential as? CustomCredential)?.googleIdToken()
+            if (token != null) {
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
