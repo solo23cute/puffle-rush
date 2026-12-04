@@ -20,11 +20,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import com.example.data.catalog.GameCatalog
+import com.example.data.catalog.SpeciesSprites
 import com.example.data.model.AnimationStyle
 import com.example.data.model.EggRecord
 import com.example.data.model.EyeStyle
@@ -32,6 +34,7 @@ import com.example.data.model.FinishStyle
 import com.example.data.model.PetRecord
 import com.example.data.model.PhysicalMutation
 import com.example.data.model.PuffleAssetModel
+import com.example.data.model.PuffleCreatureStyle
 import com.example.data.model.PuffleTuftStyle
 import com.example.data.model.RareMutation
 import com.example.domain.GeneticsEngine
@@ -69,7 +72,7 @@ fun PuffleAvatarCanvas(
         label = "shimmer"
     )
 
-    val assetModel = PuffleAssetModel.forPet(pet)
+    val assetModel = SpeciesSprites.forPet(pet)
     val primaryColor = Color(GeneticsEngine.parseHexSafe(assetModel.primaryHex))
     val secondaryColor = Color(GeneticsEngine.parseHexSafe(assetModel.secondaryHex))
     val cheekHighlightColor = Color(GeneticsEngine.parseHexSafe(assetModel.cheekHighlightHex))
@@ -79,8 +82,17 @@ fun PuffleAvatarCanvas(
         val center = Offset(size.width / 2f, size.height / 2f)
         val radius = minDim * 0.295f
 
+        val tallSilhouette = assetModel.creatureStyle in TALL_SILHOUETTE_STYLES
+        val hatHeadroom = pet.equippedHatId.isNotBlank()
+        // Tall families dip and hatted pets only sway, so ear, horn and hat tips never clip.
+        val bobAmount = when {
+            tallSilhouette -> 0.10f
+            hatHeadroom -> 0.05f
+            else -> 0.20f
+        }
+        val bob = abs(sin(phase)) * radius * bobAmount
         val animOffsetY = if (isRollingMode) 0f else when (pet.animationEnum) {
-            AnimationStyle.BOUNCY -> -abs(sin(phase)) * radius * 0.20f
+            AnimationStyle.BOUNCY -> if (tallSilhouette) bob else -bob
             AnimationStyle.FLOATING -> sin(phase) * radius * 0.14f
             AnimationStyle.HYPER_SPIN -> sin(phase * 2f) * radius * 0.08f
             AnimationStyle.WOBBLE -> cos(phase) * radius * 0.06f
@@ -149,6 +161,15 @@ fun PuffleAvatarCanvas(
                     shimmer = shimmer
                 )
 
+                drawCreatureBack(
+                    style = assetModel.creatureStyle,
+                    center = puffleCenter,
+                    radius = radius,
+                    primary = primaryColor,
+                    secondary = secondaryColor,
+                    phase = phase
+                )
+
                 // Equipped Cape behind fur
                 if (pet.equippedOutfitId == "outfit_cape") {
                     val capePath = Path().apply {
@@ -162,13 +183,16 @@ fun PuffleAvatarCanvas(
                 }
 
                 // 1. Lush Painted Multi-Layer Outer Fur Plumes (Iconic App Icon + Club Penguin Puffball!)
-                drawRadiatingFurMane(
-                    center = puffleCenter,
-                    radius = radius,
-                    primary = primaryColor,
-                    secondary = secondaryColor,
-                    shimmer = shimmer
-                )
+                // Creature families keep the smooth round body so their ears/horns/frills stay legible.
+                if (assetModel.creatureStyle == PuffleCreatureStyle.NONE) {
+                    drawRadiatingFurMane(
+                        center = puffleCenter,
+                        radius = radius,
+                        primary = primaryColor,
+                        secondary = secondaryColor,
+                        shimmer = shimmer
+                    )
+                }
 
                 // 2. Classic Club Penguin Plump Puffball Core with Luminous Finish
                 val corePath = buildSoftPlumpCorePath(puffleCenter, radius)
@@ -181,6 +205,13 @@ fun PuffleAvatarCanvas(
                         secondary = secondaryColor,
                         shimmer = shimmer,
                         phase = phase
+                    )
+                    drawCoatPattern(
+                        style = assetModel.creatureStyle,
+                        center = puffleCenter,
+                        radius = radius,
+                        primary = primaryColor,
+                        secondary = secondaryColor
                     )
                     // Deep plush bottom fur shading + warm painterly rim bounce
                     drawOval(
@@ -206,20 +237,44 @@ fun PuffleAvatarCanvas(
                 }
 
                 // 3. Sweeping Layered Club Penguin Top Fur Crest + Brow Plumes (Classic Round Silhouette, Zero Side Triangles)
-                drawIconStyleSweepingCrest(
+                // Creature families get a smooth crown instead so their ears, horns and frills read clearly.
+                if (assetModel.creatureStyle == PuffleCreatureStyle.NONE) {
+                    drawIconStyleSweepingCrest(
+                        center = puffleCenter,
+                        radius = radius,
+                        primary = primaryColor,
+                        secondary = secondaryColor,
+                        tuftStyle = assetModel.tuftStyle,
+                        crestCount = assetModel.crestCount,
+                        shimmer = shimmer,
+                        phase = phase,
+                        isRollingMode = isRollingMode
+                    )
+                }
+
+                // Front Outfit Overlay (Hoodie, Scarf, Cyber Vest, Slurp Suit)
+                drawEquippedOutfit(pet.equippedOutfitId, puffleCenter, radius)
+
+                // Tall-eared/antlered families wear hats under their silhouette so horns still show.
+                val tallHeaded = assetModel.creatureStyle in TALL_HEADED_STYLES
+                if (tallHeaded) {
+                    drawEquippedHat(
+                        pet.equippedHatId,
+                        puffleCenter,
+                        radius,
+                        phase
+                    )
+                }
+
+                drawCreatureFeatures(
+                    style = assetModel.creatureStyle,
                     center = puffleCenter,
                     radius = radius,
                     primary = primaryColor,
                     secondary = secondaryColor,
-                    tuftStyle = assetModel.tuftStyle,
-                    crestCount = assetModel.crestCount,
-                    shimmer = shimmer,
                     phase = phase,
-                    isRollingMode = isRollingMode
+                    hasHat = pet.equippedHatId.isNotBlank()
                 )
-
-                // Front Outfit Overlay (Hoodie, Scarf, Cyber Vest, Slurp Suit)
-                drawEquippedOutfit(pet.equippedOutfitId, puffleCenter, radius)
 
                 // 4. Iconic Club Penguin Big Glossy Cosmic-Gem Eyes, Cute Eyebrows & `:3` Smile
                 drawIconClubPenguinFace(
@@ -231,6 +286,13 @@ fun PuffleAvatarCanvas(
                     cheekHighlight = cheekHighlightColor,
                     shimmer = shimmer,
                     isHappy = pet.happiness >= 45L || isRollingMode
+                )
+
+                drawCreatureAccents(
+                    style = assetModel.creatureStyle,
+                    center = puffleCenter,
+                    radius = radius,
+                    phase = phase
                 )
 
                 // 5. Golden Forehead Puff Star Crest (signature App Icon touch when no hat covers it)
@@ -249,12 +311,20 @@ fun PuffleAvatarCanvas(
                     radius = radius,
                     primary = primaryColor,
                     secondary = secondaryColor,
-                    phase = phase
+                    phase = phase,
+                    hasHat = pet.equippedHatId.isNotBlank()
                 )
 
                 // Equipped Hat & Accessory
                 drawEquippedAccessory(pet.equippedAccessoryId, puffleCenter, radius, phase)
-                drawEquippedHat(pet.equippedHatId, puffleCenter, radius, phase)
+                if (!tallHeaded) {
+                    drawEquippedHat(
+                        pet.equippedHatId,
+                        puffleCenter,
+                        radius,
+                        phase
+                    )
+                }
                 }
             }
         }
@@ -1025,7 +1095,8 @@ private fun DrawScope.drawFrontMutations(
     radius: Float,
     primary: Color,
     secondary: Color,
-    phase: Float
+    phase: Float,
+    hasHat: Boolean = false
 ) {
     if (PhysicalMutation.STAR_HORNS in mutations) {
         listOf(-1f, 1f).forEach { dir ->
@@ -1038,7 +1109,7 @@ private fun DrawScope.drawFrontMutations(
             drawPath(horn, color = Color(0xFFFACC15))
         }
     }
-    if (PhysicalMutation.PIXEL_HALO in mutations) {
+    if (PhysicalMutation.PIXEL_HALO in mutations && !hasHat) {
         drawOval(
             color = Color(0xFF22D3EE),
             topLeft = Offset(center.x - radius * 0.55f, center.y - radius * 1.50f + sin(phase) * 4f),
@@ -1140,10 +1211,16 @@ private fun DrawScope.drawEquippedAccessory(accId: String, center: Offset, radiu
     }
 }
 
-private fun DrawScope.drawEquippedHat(hatId: String, center: Offset, radius: Float, phase: Float) {
+private fun DrawScope.drawEquippedHat(
+    hatId: String,
+    center: Offset,
+    radius: Float,
+    phase: Float
+) {
     val item = GameCatalog.getWardrobeItem(hatId) ?: return
     val pColor = Color(GeneticsEngine.parseHexSafe(item.primaryHex))
     val aColor = Color(GeneticsEngine.parseHexSafe(item.accentHex))
+    // Every family seats its hat on the same head line; features drawn after it stay visible.
     val topY = center.y - radius * 0.96f
     when (hatId) {
         "hat_beanie" -> {
@@ -1153,17 +1230,17 @@ private fun DrawScope.drawEquippedHat(hatId: String, center: Offset, radius: Flo
         "hat_propeller" -> {
             drawArc(pColor, 180f, 180f, true, Offset(center.x - radius * 0.58f, topY - radius * 0.32f), Size(radius * 1.16f, radius * 0.68f))
             val spinW = radius * (0.25f + 0.55f * abs(cos(phase * 3f)))
-            drawLine(aColor, Offset(center.x - spinW, topY - radius * 0.42f), Offset(center.x + spinW, topY - radius * 0.42f), strokeWidth = 6f)
+            drawLine(aColor, Offset(center.x - spinW, topY - radius * 0.42f), Offset(center.x + spinW, topY - radius * 0.42f), strokeWidth = radius * 0.17f)
         }
         "hat_crown" -> {
             val crown = Path().apply {
-                moveTo(center.x - radius * 0.45f, topY + 6f)
+                moveTo(center.x - radius * 0.45f, topY + radius * 0.17f)
                 lineTo(center.x - radius * 0.52f, topY - radius * 0.45f)
                 lineTo(center.x - radius * 0.2f, topY - radius * 0.2f)
                 lineTo(center.x, topY - radius * 0.58f)
                 lineTo(center.x + radius * 0.2f, topY - radius * 0.2f)
                 lineTo(center.x + radius * 0.52f, topY - radius * 0.45f)
-                lineTo(center.x + radius * 0.45f, topY + 6f)
+                lineTo(center.x + radius * 0.45f, topY + radius * 0.17f)
                 close()
             }
             drawPath(crown, color = pColor)
@@ -1174,7 +1251,7 @@ private fun DrawScope.drawEquippedHat(hatId: String, center: Offset, radius: Flo
             drawOval(pColor, brim, Size(radius * 1.4f, radius * 0.24f))
             val cone = Path().apply {
                 moveTo(center.x - radius * 0.45f, topY)
-                lineTo(center.x + radius * 0.12f, topY - radius * 0.88f)
+                lineTo(center.x + radius * 0.12f, topY - radius * 0.66f)
                 lineTo(center.x + radius * 0.45f, topY)
                 close()
             }
@@ -1195,4 +1272,604 @@ private fun DrawScope.drawEquippedHat(hatId: String, center: Offset, radius: Flo
             )
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Creature silhouettes: ears, horns, antlers, frills, plates and markings layered over the
+// classic round puffball so cat/dino/ghost families read at a glance.
+// ---------------------------------------------------------------------------------------------
+
+/** Families whose ears/horns/antlers should render above an equipped hat. */
+private val TALL_HEADED_STYLES = setOf(
+    PuffleCreatureStyle.DEER,
+    PuffleCreatureStyle.DRAGON,
+    PuffleCreatureStyle.TRICERATOPS,
+    PuffleCreatureStyle.ALIEN,
+    PuffleCreatureStyle.TREX,
+    PuffleCreatureStyle.STEGOSAURUS
+)
+
+/** Families whose ears, horns or shards already reach the top of the canvas. */
+private val TALL_SILHOUETTE_STYLES = TALL_HEADED_STYLES + setOf(
+    PuffleCreatureStyle.RABBIT,
+    PuffleCreatureStyle.UNICORN,
+    PuffleCreatureStyle.CRYSTAL
+)
+
+/**
+ * Marks that belong to a family's coat rather than a color preset: tabby stripes, masks, spots,
+ * dino banding and gem facets. Drawn inside the body clip so they never leak past the silhouette.
+ */
+private fun DrawScope.drawCoatPattern(
+    style: PuffleCreatureStyle,
+    center: Offset,
+    radius: Float,
+    primary: Color,
+    secondary: Color
+) {
+    if (style == PuffleCreatureStyle.NONE) return
+    val ink = lerp(secondary, Color(0xFF0F172A), 0.40f)
+    val light = lerp(primary, Color.White, 0.55f)
+    when (style) {
+        PuffleCreatureStyle.CAT -> {
+            // Tabby temple stripes, angled away from the eyes.
+            listOf(-1f, 1f).forEach { side ->
+                listOf(-0.52f, -0.36f, -0.20f).forEach { y ->
+                    drawLine(
+                        color = ink.copy(alpha = 0.45f),
+                        start = Offset(center.x + side * radius * 0.58f, center.y + radius * y),
+                        end = Offset(center.x + side * radius * 0.84f, center.y + radius * (y - 0.13f)),
+                        strokeWidth = radius * 0.055f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        PuffleCreatureStyle.DOG -> {
+            drawCircle(
+                color = ink.copy(alpha = 0.32f),
+                radius = radius * 0.30f,
+                center = Offset(center.x - radius * 0.52f, center.y - radius * 0.10f)
+            )
+        }
+        PuffleCreatureStyle.BORDER_COLLIE -> {
+            drawOval(
+                color = light.copy(alpha = 0.55f),
+                topLeft = Offset(center.x - radius * 0.38f, center.y + radius * 0.34f),
+                size = Size(radius * 0.76f, radius * 0.80f)
+            )
+        }
+        PuffleCreatureStyle.RACCOON -> {
+            drawOval(
+                color = light.copy(alpha = 0.40f),
+                topLeft = Offset(center.x - radius * 0.30f, center.y - radius * 0.74f),
+                size = Size(radius * 0.60f, radius * 0.36f)
+            )
+        }
+        PuffleCreatureStyle.DEER -> {
+            listOf(
+                -0.52f to -0.18f, 0.52f to -0.18f,
+                -0.40f to 0.22f, 0.40f to 0.22f,
+                -0.20f to -0.46f, 0.20f to -0.46f
+            ).forEach { (x, y) ->
+                drawCircle(
+                    color = light.copy(alpha = 0.85f),
+                    radius = radius * 0.075f,
+                    center = Offset(center.x + radius * x, center.y + radius * y)
+                )
+            }
+        }
+        PuffleCreatureStyle.RABBIT -> {
+            drawOval(
+                color = light.copy(alpha = 0.50f),
+                topLeft = Offset(center.x - radius * 0.44f, center.y + radius * 0.40f),
+                size = Size(radius * 0.88f, radius * 0.72f)
+            )
+        }
+        PuffleCreatureStyle.UNICORN -> {
+            listOf(-0.44f to -0.06f, 0.44f to -0.06f, 0f to -0.52f).forEach { (x, y) ->
+                drawCircle(
+                    color = Color(0xFFFDE68A).copy(alpha = 0.80f),
+                    radius = radius * 0.055f,
+                    center = Offset(center.x + radius * x, center.y + radius * y)
+                )
+            }
+        }
+        PuffleCreatureStyle.DRAGON -> {
+            listOf(-0.30f, 0f, 0.30f).forEach { x ->
+                drawLine(
+                    color = ink.copy(alpha = 0.45f),
+                    start = Offset(center.x + radius * (x - 0.10f), center.y - radius * 0.66f),
+                    end = Offset(center.x + radius * (x + 0.10f), center.y - radius * 0.44f),
+                    strokeWidth = radius * 0.06f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        PuffleCreatureStyle.CRYSTAL -> {
+            listOf(-0.34f to -0.62f, 0.34f to -0.62f, 0f to 0.30f).forEach { (x, y) ->
+                drawLine(
+                    color = Color.White.copy(alpha = 0.55f),
+                    start = Offset(center.x, center.y - radius * 0.20f),
+                    end = Offset(center.x + radius * x, center.y + radius * y),
+                    strokeWidth = radius * 0.035f
+                )
+            }
+        }
+        PuffleCreatureStyle.ALIEN -> {
+            listOf(-0.56f to 0.20f, 0.56f to 0.20f).forEach { (x, y) ->
+                drawCircle(
+                    color = ink.copy(alpha = 0.35f),
+                    radius = radius * 0.10f,
+                    center = Offset(center.x + radius * x, center.y + radius * y)
+                )
+            }
+        }
+        PuffleCreatureStyle.TREX, PuffleCreatureStyle.STEGOSAURUS -> {
+            listOf(-0.62f, -0.36f, 0.36f, 0.62f).forEach { x ->
+                drawLine(
+                    color = ink.copy(alpha = 0.40f),
+                    start = Offset(center.x + radius * x, center.y - radius * 0.30f),
+                    end = Offset(center.x + radius * x, center.y + radius * 0.26f),
+                    strokeWidth = radius * 0.06f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        PuffleCreatureStyle.TRICERATOPS -> {
+            drawOval(
+                color = ink.copy(alpha = 0.28f),
+                topLeft = Offset(center.x - radius * 0.56f, center.y + radius * 0.10f),
+                size = Size(radius * 1.12f, radius * 0.52f)
+            )
+        }
+        PuffleCreatureStyle.SNOWMAN -> {
+            listOf(0.18f, 0.34f, 0.50f).forEach { y ->
+                drawCircle(
+                    color = Color(0xFF0F172A).copy(alpha = 0.55f),
+                    radius = radius * 0.045f,
+                    center = Offset(center.x, center.y + radius * y)
+                )
+            }
+        }
+        PuffleCreatureStyle.GHOST, PuffleCreatureStyle.NONE -> Unit
+    }
+}
+
+
+private fun DrawScope.drawCreatureBack(
+    style: PuffleCreatureStyle,
+    center: Offset,
+    radius: Float,
+    primary: Color,
+    secondary: Color,
+    phase: Float
+) {
+    when (style) {
+        PuffleCreatureStyle.DRAGON -> {
+            rotate(degrees = sin(phase * 2f) * 3.5f, pivot = center) {
+            listOf(-1f, 1f).forEach { side ->
+                val wing = Path().apply {
+                    moveTo(center.x + side * radius * 0.5f, center.y - radius * 0.1f)
+                    lineTo(center.x + side * radius * 1.2f, center.y - radius * 0.8f)
+                    lineTo(center.x + side * radius * 1.1f, center.y + radius * 0.35f)
+                    close()
+                }
+                drawPath(wing, secondary.copy(alpha = 0.7f))
+            }
+            }
+        }
+        PuffleCreatureStyle.GHOST -> {
+            // Sheet hem that hangs below the body; the old curve stayed behind the fur.
+            val mist = Path().apply {
+                moveTo(center.x - radius * 0.72f, center.y + radius * 0.45f)
+                quadraticTo(center.x - radius * 0.5f, center.y + radius * 1.3f, center.x - radius * 0.24f, center.y + radius * 1.08f)
+                quadraticTo(center.x, center.y + radius * 1.42f, center.x + radius * 0.24f, center.y + radius * 1.08f)
+                quadraticTo(center.x + radius * 0.5f, center.y + radius * 1.3f, center.x + radius * 0.72f, center.y + radius * 0.45f)
+                close()
+            }
+            translate(left = sin(phase * 1.3f) * radius * 0.05f) {
+                drawPath(mist, primary.copy(alpha = 0.55f))
+            }
+        }
+        PuffleCreatureStyle.CRYSTAL -> {
+            listOf(-0.55f to 1.35f, 0f to 1.62f, 0.55f to 1.3f).forEachIndexed { index, (x, height) ->
+                val shard = Path().apply {
+                    moveTo(center.x + x * radius, center.y - radius * 0.55f)
+                    lineTo(center.x + (x + 0.16f) * radius, center.y - radius * height)
+                    lineTo(center.x + (x + 0.32f) * radius, center.y - radius * 0.55f)
+                    close()
+                }
+                drawPath(
+                    shard,
+                    if (index % 2 == 0) {
+                        secondary.copy(alpha = 0.62f + 0.24f * sin(phase * 3f + index))
+                    } else {
+                        Color.White.copy(alpha = 0.42f + 0.24f * sin(phase * 3f + index + 1f))
+                    }
+                )
+            }
+        }
+        PuffleCreatureStyle.TREX -> {
+            // Three dorsal spikes over the crown; the old row sat behind the body and never showed.
+            listOf(-0.36f to -1.30f, 0f to -1.42f, 0.36f to -1.30f).forEach { (x, tipY) ->
+                val spike = Path().apply {
+                    moveTo(center.x + (x - 0.13f) * radius, center.y - radius * 0.9f)
+                    lineTo(center.x + x * radius, center.y + radius * tipY)
+                    lineTo(center.x + (x + 0.13f) * radius, center.y - radius * 0.9f)
+                    close()
+                }
+                drawPath(spike, secondary.copy(alpha = 0.9f))
+            }
+        }
+        PuffleCreatureStyle.TRICERATOPS -> {
+            // Wide fan that clears the head on both sides and above the crown. The old curve
+            // peaked inside the body outline, so the frill was hidden behind the fur on small
+            // roster tiles instead of reading as a frill.
+            val rim = (0..16).map { step ->
+                val deg = 14f + step * (152f / 16f)
+                val rad = deg * (PI.toFloat() / 180f)
+                Offset(
+                    center.x + cos(rad) * radius * 1.42f,
+                    center.y - sin(rad) * radius * 1.32f
+                )
+            }
+            val frill = Path().apply {
+                moveTo(rim.first().x, rim.first().y)
+                for (i in 1 until rim.size - 1) {
+                    val midX = (rim[i].x + rim[i + 1].x) * 0.5f
+                    val midY = (rim[i].y + rim[i + 1].y) * 0.5f
+                    quadraticTo(rim[i].x, rim[i].y, midX, midY)
+                }
+                lineTo(rim.last().x, rim.last().y)
+                quadraticTo(center.x, center.y + radius * 0.34f, rim.first().x, rim.first().y)
+                close()
+            }
+            drawPath(frill, secondary.copy(alpha = 0.6f))
+            drawPath(
+                frill,
+                lerp(secondary, Color.White, 0.35f).copy(alpha = 0.55f),
+                style = Stroke(width = radius * 0.04f)
+            )
+            // Scallops sit on the rim and point outward so the bumpy frill edge survives small sizes.
+            listOf(34f, 62f, 90f, 118f, 146f).forEach { deg ->
+                val rad = deg * (PI.toFloat() / 180f)
+                val dirX = cos(rad)
+                val dirY = -sin(rad)
+                val baseX = center.x + dirX * radius * 1.36f
+                val baseY = center.y + dirY * radius * 1.28f
+                val tipX = center.x + dirX * radius * 1.58f
+                val tipY = center.y + dirY * radius * 1.5f
+                val tanX = -dirY * radius * 0.12f
+                val tanY = dirX * radius * 0.12f
+                drawPath(
+                    Path().apply {
+                        moveTo(baseX + tanX, baseY + tanY)
+                        lineTo(tipX, tipY)
+                        lineTo(baseX - tanX, baseY - tanY)
+                        close()
+                    },
+                    secondary.copy(alpha = 0.88f)
+                )
+            }
+        }
+        PuffleCreatureStyle.STEGOSAURUS -> {
+            // A tall ridge that rides the crown of the body outline and leans out over the
+            // shoulders. The plates used to poke out by a sliver, which disappeared at 24-32 dp.
+            listOf(
+                Triple(-0.72f, -0.68f, -1.16f),
+                Triple(-0.38f, -0.88f, -1.38f),
+                Triple(0.00f, -0.94f, -1.52f),
+                Triple(0.38f, -0.88f, -1.38f),
+                Triple(0.72f, -0.68f, -1.16f)
+            ).forEachIndexed { index, (xFactor, baseFactor, tipFactor) ->
+                val plateBob = sin(phase * 2f + index) * radius * 0.02f
+                val baseX = center.x + radius * xFactor
+                val baseY = center.y + radius * baseFactor + plateBob
+                val halfWidth = radius * if (index == 2) 0.22f else 0.19f
+                val tipX = center.x + radius * (xFactor * 1.1f)
+                val tipY = center.y + radius * tipFactor + plateBob
+                val plate = Path().apply {
+                    moveTo(baseX - halfWidth, baseY)
+                    quadraticTo(baseX - halfWidth * 0.45f, (baseY + tipY) * 0.5f, tipX, tipY)
+                    quadraticTo(baseX + halfWidth * 0.45f, (baseY + tipY) * 0.5f, baseX + halfWidth, baseY)
+                    close()
+                }
+                drawPath(plate, secondary.copy(alpha = 0.9f))
+                drawPath(
+                    plate,
+                    lerp(secondary, Color.White, 0.45f).copy(alpha = 0.55f),
+                    style = Stroke(width = radius * 0.035f)
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawCreatureFeatures(
+    style: PuffleCreatureStyle,
+    center: Offset,
+    radius: Float,
+    primary: Color,
+    secondary: Color,
+    phase: Float,
+    hasHat: Boolean = false
+) {
+    val innerEar = Color(0xFFF9A8D4)
+    when (style) {
+        PuffleCreatureStyle.CAT -> {
+            rotate(degrees = sin(phase * 2.2f) * 3.5f, pivot = Offset(center.x, center.y - radius * 0.3f)) {
+                drawEar(center, radius, -1f, -0.18f, 0.55f, 0.42f, primary, innerEar)
+                drawEar(center, radius, 1f, 0.18f, 0.55f, 0.42f, primary, innerEar)
+            }
+        }
+        PuffleCreatureStyle.RACCOON -> {
+            drawEar(center, radius, -1f, -0.35f, 0.4f, 0.5f, primary, innerEar)
+            drawEar(center, radius, 1f, 0.35f, 0.4f, 0.5f, primary, innerEar)
+            // Bandit mask sits under the eyes so they stay glossy on top.
+            drawRoundRect(
+                color = Color(0xFF334155),
+                topLeft = Offset(center.x - radius * 0.78f, center.y - radius * 0.3f),
+                size = Size(radius * 1.56f, radius * 0.42f),
+                cornerRadius = CornerRadius(radius * 0.21f, radius * 0.21f)
+            )
+        }
+        PuffleCreatureStyle.DOG -> {
+            translate(top = sin(phase * 2f) * radius * 0.035f) {
+                drawFloppyEar(center, radius, -1f, 0.95f, 0.55f, primary, innerEar)
+                drawFloppyEar(center, radius, 1f, 0.95f, 0.55f, primary, innerEar)
+            }
+        }
+        PuffleCreatureStyle.BORDER_COLLIE -> {
+            drawFloppyEar(center, radius, -1f, 0.75f, 0.5f, primary, innerEar)
+            drawFloppyEar(center, radius, 1f, 0.75f, 0.5f, primary, innerEar)
+            val blaze = Path().apply {
+                moveTo(center.x - radius * 0.16f, center.y - radius * 0.95f)
+                quadraticTo(center.x - radius * 0.05f, center.y - radius * 0.2f, center.x, center.y + radius * 0.05f)
+                quadraticTo(center.x + radius * 0.05f, center.y - radius * 0.2f, center.x + radius * 0.16f, center.y - radius * 0.95f)
+                close()
+            }
+            drawPath(blaze, Color(0xFFF8FAFC).copy(alpha = 0.35f))
+        }
+        PuffleCreatureStyle.DRAGON -> {
+            drawHorn(center, radius, -1f, secondary)
+            drawHorn(center, radius, 1f, secondary)
+        }
+        PuffleCreatureStyle.RABBIT -> {
+            rotate(degrees = sin(phase * 2f + 0.4f) * 3f, pivot = Offset(center.x, center.y - radius * 0.25f)) {
+                drawTallEar(center, radius, -1f, -0.12f, primary, innerEar)
+                drawTallEar(center, radius, 1f, 0.12f, primary, innerEar)
+            }
+        }
+        PuffleCreatureStyle.DEER -> {
+            drawAntlers(center, radius, -1f, secondary)
+            drawAntlers(center, radius, 1f, secondary)
+            drawEar(center, radius, -1f, -0.9f, 0.28f, 0.3f, primary, innerEar)
+            drawEar(center, radius, 1f, 0.9f, 0.28f, 0.3f, primary, innerEar)
+        }
+        PuffleCreatureStyle.UNICORN -> {
+            drawEar(center, radius, -1f, -0.3f, 0.35f, 0.3f, primary, innerEar)
+            drawEar(center, radius, 1f, 0.3f, 0.35f, 0.3f, primary, innerEar)
+            if (!hasHat) {
+                drawUnicornHorn(center, radius)
+            }
+        }
+        PuffleCreatureStyle.ALIEN -> {
+            rotate(degrees = sin(phase * 2.4f) * 5f, pivot = Offset(center.x, center.y - radius * 0.5f)) {
+                drawAntenna(center, radius, -1f, secondary)
+                drawAntenna(center, radius, 1f, secondary)
+            }
+        }
+        PuffleCreatureStyle.SNOWMAN -> {
+            drawRoundRect(
+                color = secondary,
+                topLeft = Offset(center.x - radius * 0.85f, center.y + radius * 0.42f),
+                size = Size(radius * 1.7f, radius * 0.3f),
+                cornerRadius = CornerRadius(radius * 0.15f, radius * 0.15f)
+            )
+            val scarfTail = Path().apply {
+                moveTo(center.x + radius * 0.55f, center.y + radius * 0.65f)
+                lineTo(center.x + radius * 0.95f, center.y + radius * 1.05f)
+                lineTo(center.x + radius * 0.6f, center.y + radius * 0.95f)
+                close()
+            }
+            drawPath(scarfTail, secondary)
+        }
+        PuffleCreatureStyle.TRICERATOPS -> {
+            drawHorn(center, radius, -1f, secondary)
+            drawHorn(center, radius, 1f, secondary)
+        }
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawCreatureAccents(
+    style: PuffleCreatureStyle,
+    center: Offset,
+    radius: Float,
+    phase: Float
+) {
+    when (style) {
+        PuffleCreatureStyle.CAT, PuffleCreatureStyle.RACCOON -> {
+            listOf(-1f, 1f).forEach { side ->
+                for (i in 0..2) {
+                    val y = center.y + radius * (0.06f + i * 0.1f)
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.75f),
+                        start = Offset(center.x + side * radius * 0.52f, y),
+                        end = Offset(center.x + side * radius * 1.05f, y + radius * (0.05f - i * 0.05f)),
+                        strokeWidth = radius * 0.025f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        PuffleCreatureStyle.SNOWMAN -> {
+            val carrot = Path().apply {
+                moveTo(center.x - radius * 0.05f, center.y + radius * 0.16f)
+                lineTo(center.x + radius * 0.38f, center.y + radius * 0.22f)
+                lineTo(center.x - radius * 0.05f, center.y + radius * 0.28f)
+                close()
+            }
+            drawPath(carrot, Color(0xFFFB923C))
+        }
+        PuffleCreatureStyle.TREX -> {
+            listOf(-1f, 1f).forEach { side ->
+                val arm = Path().apply {
+                    moveTo(center.x + side * radius * 0.9f, center.y + radius * 0.3f)
+                    lineTo(center.x + side * radius * 1.18f, center.y + radius * 0.46f)
+                    lineTo(center.x + side * radius * 1.0f, center.y + radius * 0.56f)
+                    close()
+                }
+                drawPath(arm, Color(0xFF0F172A).copy(alpha = 0.35f))
+            }
+        }
+        PuffleCreatureStyle.TRICERATOPS -> {
+            val noseHorn = Path().apply {
+                moveTo(center.x - radius * 0.06f, center.y + radius * 0.06f)
+                lineTo(center.x + radius * 0.06f, center.y - radius * 0.3f)
+                lineTo(center.x + radius * 0.16f, center.y + radius * 0.06f)
+                close()
+            }
+            drawPath(noseHorn, Color(0xFFFDE68A))
+        }
+        else -> Unit
+    }
+}
+
+private fun DrawScope.drawEar(
+    center: Offset,
+    radius: Float,
+    side: Float,
+    tiltDegrees: Float,
+    lengthFactor: Float,
+    widthFactor: Float,
+    outer: Color,
+    inner: Color
+) {
+    rotate(degrees = tiltDegrees * side, pivot = Offset(center.x, center.y - radius * 0.4f)) {
+        val baseX = center.x + side * radius * 0.5f
+        val baseY = center.y - radius * 0.72f
+        val tipY = center.y - radius * (0.72f + lengthFactor)
+        val tipX = baseX + side * radius * 0.24f
+        val ear = Path().apply {
+            moveTo(baseX - radius * widthFactor * 0.5f, baseY)
+            quadraticTo(baseX - radius * widthFactor * 0.35f, tipY, tipX, tipY)
+            quadraticTo(baseX + radius * widthFactor * 0.35f, tipY, baseX + radius * widthFactor * 0.5f, baseY)
+            close()
+        }
+        drawPath(ear, outer)
+        drawPath(ear, inner.copy(alpha = 0.6f), style = Stroke(width = radius * 0.03f))
+    }
+}
+
+private fun DrawScope.drawFloppyEar(
+    center: Offset,
+    radius: Float,
+    side: Float,
+    lengthFactor: Float,
+    widthFactor: Float,
+    outer: Color,
+    inner: Color
+) {
+    rotate(degrees = side * -22f, pivot = Offset(center.x, center.y - radius * 0.5f)) {
+        val earX = center.x + side * radius * 0.62f
+        val earY = center.y - radius * 0.08f
+        drawOval(
+            color = outer,
+            topLeft = Offset(earX - radius * widthFactor * 0.5f, earY - radius * lengthFactor * 0.5f),
+            size = Size(radius * widthFactor, radius * lengthFactor)
+        )
+        drawOval(
+            color = inner.copy(alpha = 0.5f),
+            topLeft = Offset(earX - radius * widthFactor * 0.3f, earY - radius * lengthFactor * 0.35f),
+            size = Size(radius * widthFactor * 0.6f, radius * lengthFactor * 0.7f)
+        )
+    }
+}
+
+private fun DrawScope.drawTallEar(
+    center: Offset,
+    radius: Float,
+    side: Float,
+    tilt: Float,
+    outer: Color,
+    inner: Color
+) {
+    rotate(degrees = tilt * side * 40f, pivot = Offset(center.x, center.y - radius * 0.5f)) {
+        val earX = center.x + side * radius * 0.33f
+        val earY = center.y - radius * 1.02f
+        drawOval(
+            color = outer,
+            topLeft = Offset(earX - radius * 0.22f, earY - radius * 0.62f),
+            size = Size(radius * 0.44f, radius * 1.24f)
+        )
+        drawOval(
+            color = inner.copy(alpha = 0.7f),
+            topLeft = Offset(earX - radius * 0.12f, earY - radius * 0.48f),
+            size = Size(radius * 0.24f, radius * 0.96f)
+        )
+    }
+}
+
+private fun DrawScope.drawHorn(center: Offset, radius: Float, side: Float, color: Color) {
+    val horn = Path().apply {
+        moveTo(center.x + side * radius * 0.3f, center.y - radius * 0.78f)
+        lineTo(center.x + side * radius * 0.62f, center.y - radius * 1.5f)
+        lineTo(center.x + side * radius * 0.5f, center.y - radius * 0.72f)
+        close()
+    }
+    drawPath(horn, color)
+}
+
+private fun DrawScope.drawUnicornHorn(center: Offset, radius: Float) {
+    val horn = Path().apply {
+        moveTo(center.x - radius * 0.14f, center.y - radius * 0.8f)
+        lineTo(center.x, center.y - radius * 1.62f)
+        lineTo(center.x + radius * 0.14f, center.y - radius * 0.8f)
+        close()
+    }
+    drawPath(horn, Color(0xFFFBBF24))
+    for (i in 0..2) {
+        val y = center.y - radius * (0.95f + i * 0.2f)
+        drawLine(
+            color = Color.White.copy(alpha = 0.65f),
+            start = Offset(center.x - radius * (0.09f - i * 0.02f), y),
+            end = Offset(center.x + radius * (0.09f - i * 0.02f), y - radius * 0.05f),
+            strokeWidth = radius * 0.035f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawAntlers(center: Offset, radius: Float, side: Float, color: Color) {
+    drawLine(
+        color = color,
+        start = Offset(center.x + side * radius * 0.32f, center.y - radius * 0.78f),
+        end = Offset(center.x + side * radius * 0.55f, center.y - radius * 1.55f),
+        strokeWidth = radius * 0.07f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = color,
+        start = Offset(center.x + side * radius * 0.4f, center.y - radius * 1.05f),
+        end = Offset(center.x + side * radius * 0.82f, center.y - radius * 1.2f),
+        strokeWidth = radius * 0.055f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = color,
+        start = Offset(center.x + side * radius * 0.47f, center.y - radius * 1.28f),
+        end = Offset(center.x + side * radius * 0.76f, center.y - radius * 1.48f),
+        strokeWidth = radius * 0.05f,
+        cap = StrokeCap.Round
+    )
+}
+
+private fun DrawScope.drawAntenna(center: Offset, radius: Float, side: Float, color: Color) {
+    val start = Offset(center.x + side * radius * 0.25f, center.y - radius * 0.85f)
+    val end = Offset(center.x + side * radius * 0.45f, center.y - radius * 1.45f)
+    drawLine(color.copy(alpha = 0.85f), start, end, strokeWidth = radius * 0.05f, cap = StrokeCap.Round)
+    drawCircle(color, radius * 0.1f, end)
 }

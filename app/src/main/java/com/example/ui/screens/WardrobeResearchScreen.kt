@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
+import com.example.data.catalog.SpeciesColorPresets
 import com.example.data.catalog.WardrobeSlot
 import com.example.data.model.AnimationStyle
 import com.example.data.model.EyeStyle
@@ -66,6 +67,7 @@ import com.example.data.model.PetRecord
 import com.example.data.model.UserProfile
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.BurstStyle
+import com.example.ui.components.CoatSwatch
 import com.example.ui.components.ParticleBus
 import com.example.ui.components.PuffleAvatarCanvas
 import com.example.ui.theme.CoralPop
@@ -173,6 +175,7 @@ private fun WardrobeStyleContent(
     var draftFinish by remember(activePet.id, activePet.finishStyle) { mutableStateOf(activePet.finishEnum) }
     var draftEye by remember(activePet.id, activePet.eyeStyle) { mutableStateOf(activePet.eyeEnum) }
     var draftAnim by remember(activePet.id, activePet.animationStyle) { mutableStateOf(activePet.animationEnum) }
+    val speciesCoats = remember(activePet.speciesId) { SpeciesColorPresets.forSpecies(activePet.speciesId) }
 
     val previewPet = activePet.copy(
         name = draftName.ifBlank { activePet.name },
@@ -273,7 +276,39 @@ private fun WardrobeStyleContent(
             Spacer(Modifier.height(6.dp))
             Text("Colors, Sprite Finishes & Styles", style = MaterialTheme.typography.titleMedium, modifier = Modifier.align(Alignment.Start))
 
+            // Species coat presets: creature families that ship several reference variants.
+            if (speciesCoats.isNotEmpty()) {
+                Text(
+                    "${GameCatalog.getSpecies(activePet.speciesId).name} Coats",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Start)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    speciesCoats.forEach { preset ->
+                        CoatSwatch(
+                            swatch = preset,
+                            selected = draftTint == preset.hex,
+                            onSelect = { picked ->
+                                SoundEngine.play(SoundEffect.UI_CLICK)
+                                draftTint = picked.hex
+                            }
+                        )
+                    }
+                }
+            }
+
             // Color Swatches
+            Text(
+                "All Colors",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Start)
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,17 +320,13 @@ private fun WardrobeStyleContent(
                     label = { Text("Natural Gene") }
                 )
                 GameCatalog.colorSwatches.forEach { swatch ->
-                    val selected = draftTint == swatch.hex
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color(GeneticsEngine.parseHexSafe(swatch.hex)))
-                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.Transparent, CircleShape)
-                            .clickable {
-                                SoundEngine.play(SoundEffect.UI_CLICK)
-                                draftTint = swatch.hex
-                            }
+                    CoatSwatch(
+                        swatch = swatch,
+                        selected = draftTint == swatch.hex,
+                        onSelect = { picked ->
+                            SoundEngine.play(SoundEffect.UI_CLICK)
+                            draftTint = picked.hex
+                        }
                     )
                 }
             }
