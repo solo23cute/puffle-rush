@@ -65,7 +65,7 @@ const PALETTES = [
 ];
 
 // Blue Puffle default colours (active pet palette in the app)
-const PET = { primary: '#38BDF8', secondary: '#E0F2FE', dark: '#1D5DB8' };
+const PET = { primary: '#38BDF8', secondary: '#A5F3FC', dark: '#1D5DB8', pink: '#F9A8D4', orange: '#FDBA74', star: '#FDE047' };
 
 let dist = 0, speed = BASE_SPEED, lane = 0, playerX = 0, playerY = 0, vy = 0,
     jumpsLeft = 1, health = MAX_HEALTH, coinCount = 0, score = 0, gates = 0,
@@ -105,7 +105,12 @@ function spawnAhead() {
     const roll = Math.random();
     if (roll < 0.15) {
       const kind = ['rock', 'log', 'spike', 'boulder'][Math.floor(Math.random() * 4)];
-      cells.push({ type: kind, lane: randLane(), z, y: 0.62, hit: false });
+      if (Math.random() < 0.22) {
+        cells.push({ type: 'platform', lane: randLane(), z, y: 1.15, hit: false });
+        for (let k = 0; k < 3; k++) addCoin(cells[cells.length - 1].lane, z + k * 1.2, 1.65);
+      } else {
+        cells.push({ type: kind, lane: randLane(), z, y: 0.62, hit: false });
+      }
     } else if (roll < 0.62) {
       const laneId = randLane();
       const style = Math.floor(Math.random() * 4);
@@ -215,9 +220,25 @@ function step(dt) {
   dist += speed * dt;
 
   playerX += (laneX(lane) - playerX) * Math.min(1, dt * 12);
+  const prevY = playerY;
+  let support = 0;
+  for (const c of cells) {
+    const relZ = c.z - dist;
+    if (Math.abs(relZ) > 0.75 || Math.abs(playerX - laneX(c.lane)) > 0.62) continue;
+    const base = terrain(c.z);
+    const top = c.type === 'platform' ? base + 1.15
+      : c.type === 'rock' ? base + 0.55
+      : c.type === 'log' ? base + 0.52
+      : c.type === 'boulder' ? base + 0.98
+      : c.type === 'spike' ? -1 : -1;
+    if (top > 0 && prevY >= top - 0.06) support = Math.max(support, top);
+  }
   vy -= GRAVITY * dt;
   playerY += vy * dt;
-  if (playerY <= 0) { playerY = 0; vy = 0; jumpsLeft = 1; }
+  if (playerY <= support) {
+    if (prevY - support > 0.22) puff = 1;
+    playerY = support; vy = 0; jumpsLeft = 1;
+  }
 
   rollAngle = (rollAngle + speed * dt * 62) % 360;
   bounceClock += dt;
@@ -251,12 +272,12 @@ function step(dt) {
       if (c.lane === lane && Math.abs(z) < 1.15 && Math.abs((playerY + 0.35) - c.y) < 1.1) {
         c.hit = true; coinCount += 1; score += 15; boostMeter = Math.min(100, boostMeter + 2);
       }
-    } else if (c.lane === lane && Math.abs(z) < 0.95) {
-      if (c.type === 'boulder') {
-        if (Math.abs(z) < 0.95 && playerY < 0.98) hitObstacle(c);
-      } else if (playerY < (c.type === 'spike' ? 0.82 : c.type === 'log' ? 0.62 : 0.55)) {
-        hitObstacle(c);
-      }
+    } else if (Math.abs(playerX - laneX(c.lane)) < 0.55 && Math.abs(z) < 0.95) {
+      const base = terrain(c.z);
+      const top = c.type === 'boulder' ? base + 0.98
+        : c.type === 'spike' ? base + 0.82
+        : c.type === 'log' ? base + 0.52 : base + 0.55;
+      if (playerY < top - 0.06) hitObstacle(c);
     }
   }
 
@@ -333,6 +354,8 @@ function drawScene() {
       tri([cx - 0.35, baseY, z - 0.35], [cx + 0.35, baseY, z - 0.35], [cx, baseY + 0.82, z], '#FF6B81', objectFaces, cam);
       tri([cx + 0.35, baseY, z - 0.35], [cx + 0.35, baseY, z + 0.35], [cx, baseY + 0.82, z], '#B3455A', objectFaces, cam);
       tri([cx - 0.35, baseY, z + 0.35], [cx - 0.35, baseY, z - 0.35], [cx, baseY + 0.82, z], '#B3455A', objectFaces, cam);
+    } else if (c.type === 'platform') {
+      addBox(cx, z, 1.25, 0.42, 1.1, '#FDE047', '#CA8A04', '#EAB308', baseY + 0.73, objectFaces, cam);
     } else if (c.type === 'boulder') {
       const p = project(cx, baseY + 0.55, z, cam);
       if (p) {
@@ -440,30 +463,55 @@ function drawScene() {
       ctx.fillStyle = 'rgba(253,224,71,0.30)';
       ctx.beginPath(); ctx.arc(center.x, center.y, r * 1.7, 0, Math.PI * 2); ctx.fill();
     }
-    // fluff ring
-    for (let f = 0; f < 8; f++) {
-      const a = (f / 8) * Math.PI * 2;
-      ctx.fillStyle = 'rgba(56,189,248,0.55)';
-      ctx.beginPath(); ctx.arc(center.x + Math.cos(a) * r * 0.86, center.y + Math.sin(a) * r * 0.78, r * 0.30, 0, Math.PI * 2); ctx.fill();
+    // fluffy fur like the app icon: blue core, pink and orange tips
+    for (let f = 0; f < 26; f++) {
+      const a = (f / 26) * Math.PI * 2;
+      const reach = r * (f % 2 ? 0.95 : 1.12);
+      ctx.fillStyle = f % 3 === 0 ? PET.pink : f % 3 === 1 ? PET.orange : '#7DD3FC';
+      ctx.beginPath();
+      ctx.ellipse(center.x + Math.cos(a) * reach, center.y + Math.sin(a) * reach * 0.9,
+        r * 0.30, r * 0.12, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let f = 0; f < 9; f++) {
+      const a = -Math.PI * 0.86 + f * 0.175;
+      ctx.fillStyle = f % 2 === 0 ? '#7DD3FC' : PET.pink;
+      ctx.beginPath();
+      ctx.ellipse(center.x + Math.cos(a) * r * 0.55, center.y + Math.sin(a) * r * 0.9,
+        r * 0.12, r * 0.24, a + 1.2, 0, Math.PI * 2);
+      ctx.fill();
     }
     const body = ctx.createRadialGradient(center.x - r * 0.32, center.y - r * 0.36, r * 0.1, center.x, center.y, r * 1.25);
-    body.addColorStop(0, PET.secondary); body.addColorStop(0.6, PET.primary); body.addColorStop(1, PET.dark);
+    body.addColorStop(0, '#E0F2FE'); body.addColorStop(0.45, PET.secondary); body.addColorStop(0.8, PET.primary); body.addColorStop(1, '#0EA5E9');
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.arc(center.x, center.y, r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(224,242,254,0.55)';
     ctx.beginPath(); ctx.arc(center.x - r * 0.05, center.y + r * 0.36, r * 0.55, 0, Math.PI * 2); ctx.fill();
-    // leaf tuft
-    ctx.fillStyle = '#4ADE80';
-    ctx.beginPath(); ctx.ellipse(center.x - r * 0.02, center.y - r * 0.95, r * 0.10, r * 0.20, -0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = P.accent;
-    ctx.beginPath(); ctx.arc(center.x + r * 0.08, center.y - r * 1.02, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    // star tuft from the icon
+    const starY = center.y - r * 1.02;
+    ctx.fillStyle = '#7DD3FC';
+    for (let f = 0; f < 5; f++) {
+      const a = -Math.PI * 0.95 + f * 0.24;
+      ctx.beginPath(); ctx.ellipse(center.x + Math.cos(a) * r * 0.22, starY + Math.sin(a) * r * 0.18, r * 0.09, r * 0.2, a, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = PET.star;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const rad = i % 2 === 0 ? r * 0.20 : r * 0.09;
+      const sx = center.x + Math.cos(a) * rad, sy = starY + Math.sin(a) * rad;
+      i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+    }
+    ctx.closePath(); ctx.fill();
     // eyes
     const eyeR = r * 0.30, eyeDx = r * 0.36, eyeDy = -r * 0.16;
     const rollRad = (rollAngle * Math.PI) / 180;
     for (const side of [-1, 1]) {
       const ex = center.x + side * eyeDx, ey = center.y + eyeDy;
       ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(ex, ey, eyeR, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.arc(ex + Math.cos(rollRad) * eyeR * 0.22, ey + Math.sin(rollRad) * eyeR * 0.22, eyeR * 0.55, 0, Math.PI * 2); ctx.fill();
+      const iris = ctx.createRadialGradient(ex, ey, eyeR * 0.1, ex, ey, eyeR * 0.72);
+      iris.addColorStop(0, '#0EA5E9'); iris.addColorStop(1, '#0F172A');
+      ctx.fillStyle = iris; ctx.beginPath(); ctx.arc(ex + Math.cos(rollRad) * eyeR * 0.20, ey + Math.sin(rollRad) * eyeR * 0.20, eyeR * 0.62, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(ex - eyeR * 0.16, ey - eyeR * 0.22, eyeR * 0.18, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(ex + eyeR * 0.28, ey + eyeR * 0.20, eyeR * 0.09, 0, Math.PI * 2); ctx.fill();
     }
