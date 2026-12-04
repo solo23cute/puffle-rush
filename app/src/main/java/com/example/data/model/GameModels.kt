@@ -16,6 +16,7 @@ data class PuffleState(
     val petId: String = "",
     val name: String = "Puffle",
     val speciesId: String = "frost_puffle",
+    val assetModel: PuffleAssetModel = PuffleAssetModel.forSpecies("frost_puffle"),
     val hunger: Long = 80L,
     val happiness: Long = 85L,
     val hygiene: Long = 80L,
@@ -56,6 +57,7 @@ data class PuffleState(
                 petId = pet.id,
                 name = pet.name,
                 speciesId = pet.speciesId,
+                assetModel = PuffleAssetModel.forPet(pet),
                 hunger = h,
                 happiness = ha,
                 hygiene = hy,
@@ -224,6 +226,54 @@ enum class RareMutation(
             entries.firstOrNull { it.name == raw }
     }
 }
+
+enum class PowerJuice(
+    val label: String,
+    val shortEffect: String,
+    val accentHex: String,
+    val bonusTag: String
+) {
+    TURBO_BERRY(
+        label = "Turbo Berry",
+        shortEffect = "Boosts roll speed +30% and fills Fever fast",
+        accentHex = "#FB7185",
+        bonusTag = "+Speed & Fever"
+    ),
+    SLURP_SHIELD(
+        label = "Slurp Shield",
+        shortEffect = "Wraps your Puffle in a bouncy hazard-blocking bubble",
+        accentHex = "#22D3EE",
+        bonusTag = "Bounce Shield"
+    ),
+    MAGNET_NECTAR(
+        label = "Magnet Nectar",
+        shortEffect = "Pulls coins, gems, and care drops straight to your Puffle",
+        accentHex = "#FACC15",
+        bonusTag = "Coin Magnet"
+    ),
+    PRISM_STAR(
+        label = "Prism Star",
+        shortEffect = "2x Coin/Score multiplier plus super-spring bounce height",
+        accentHex = "#A855F7",
+        bonusTag = "2x & Super Bounce"
+    )
+}
+
+data class SanctuaryLevel(
+    val levelNumber: Int,
+    val biomeId: String,
+    val title: String,
+    val subtitle: String,
+    val goalMeters: Long,
+    val rewardCoins: Long,
+    val rewardRp: Long,
+    val featuredJuice: PowerJuice,
+    val skyTopHex: String,
+    val skyBottomHex: String,
+    val hillTopHex: String,
+    val hillBottomHex: String,
+    val ridgeAccentHex: String
+)
 
 @Keep
 @IgnoreExtraProperties

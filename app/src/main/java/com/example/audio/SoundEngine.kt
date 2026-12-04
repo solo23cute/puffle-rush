@@ -5,13 +5,16 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -51,8 +54,167 @@ object SoundEngine {
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
 
+    private val _isMusicEnabled = MutableStateFlow(true)
+    val isMusicEnabled: StateFlow<Boolean> = _isMusicEnabled.asStateFlow()
+
+    private var musicJob: Job? = null
+    private var musicShouldRun = false
+
     fun toggleMute() {
         _isMuted.value = !_isMuted.value
+        if (_isMuted.value) {
+            stopMusicLoopOnly()
+        } else if (musicShouldRun && _isMusicEnabled.value) {
+            launchMusicLoop()
+        }
+    }
+
+    fun toggleMusic() {
+        _isMusicEnabled.value = !_isMusicEnabled.value
+        if (_isMusicEnabled.value && !_isMuted.value && musicShouldRun) {
+            launchMusicLoop()
+        } else {
+            stopMusicLoopOnly()
+        }
+    }
+
+    fun startBackgroundMusic() {
+        musicShouldRun = true
+        if (!_isMuted.value && _isMusicEnabled.value) {
+            launchMusicLoop()
+        }
+    }
+
+    fun stopBackgroundMusic() {
+        musicShouldRun = false
+        stopMusicLoopOnly()
+    }
+
+    private fun stopMusicLoopOnly() {
+        musicJob?.cancel()
+        musicJob = null
+    }
+
+    private fun launchMusicLoop() {
+        if (musicJob?.isActive == true) return
+        musicJob = scope.launch {
+            var track: AudioTrack? = null
+            try {
+                val jingleLoop = synthesizeCalmingJingleLoop()
+                val minBuf = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                val chunkFrames = 2048
+                val bufBytes = maxOf(minBuf, chunkFrames * 4)
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(bufBytes)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+                track.play()
+
+                var offset = 0
+                while (isActive && musicShouldRun && !_isMuted.value && _isMusicEnabled.value) {
+                    val count = min(chunkFrames, jingleLoop.size - offset)
+                    val written = track.write(jingleLoop, offset, count)
+                    if (written <= 0) break
+                    offset += count
+                    if (offset >= jingleLoop.size) {
+                        offset = 0
+                    }
+                }
+            } catch (_: Throwable) {
+                // Gracefully ignore audio hardware unavailability on headless/restricted emulators
+            } finally {
+                try {
+                    track?.pause()
+                    track?.flush()
+                    track?.stop()
+                    track?.release()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    /**
+     * Synthesizes a soothing ~10.67-second (16 beats at 90 BPM) music-box / kalimba-style calming jingle
+     * over warm Cmaj9 -> Am9 -> Fmaj9 -> G6 pad harmonies so the loop breathes gently without fatigue.
+     */
+    internal fun synthesizeCalmingJingleLoop(): ShortArray {
+        val stepSeconds = 1.0 / 3.0 // 90 BPM eighth-triplets / gentle swing feel (~3 steps/sec)
+        val totalSteps = 32
+        val totalSamples = (SAMPLE_RATE * totalSteps * stepSeconds).toInt()
+        val buffer = DoubleArray(totalSamples)
+
+        // Warm chord pads (Cmaj9, Am9, Fmaj9, G6) — 8 steps per bar
+        val bars = listOf(
+            listOf(130.81, 261.63, 329.63, 392.00, 493.88), // Cmaj7
+            listOf(110.00, 220.00, 261.63, 329.63, 392.00), // Am7
+            listOf(174.61, 220.00, 261.63, 329.63, 392.00), // Fmaj9
+            listOf(196.00, 246.94, 293.66, 329.63, 392.00)  // G6
+        )
+
+        val stepSamples = (SAMPLE_RATE * stepSeconds).toInt()
+        bars.forEachIndexed { barIdx, chord ->
+            val barStart = barIdx * 8 * stepSamples
+            val barLen = min(8 * stepSamples, totalSamples - barStart)
+            for (i in 0 until barLen) {
+                val tSec = i.toDouble() / SAMPLE_RATE
+                val progress = i.toDouble() / barLen
+                val env = sin(PI * progress) * 0.45 + 0.55 * sin(PI * progress)
+                var pad = 0.0
+                for (f in chord) {
+                    pad += sin(2.0 * PI * f * tSec)
+                }
+                buffer[barStart + i] += (pad / chord.size) * env * 0.055
+            }
+        }
+
+        // Gentle Sparkling Jingle Melody (0.0 = rest)
+        val melody = listOf(
+            523.25, 0.0, 659.25, 783.99, 987.77, 0.0, 783.99, 659.25,
+            523.25, 659.25, 880.00, 0.0, 783.99, 659.25, 587.33, 0.0,
+            523.25, 587.33, 659.25, 783.99, 1046.50, 0.0, 987.77, 783.99,
+            659.25, 587.33, 523.25, 0.0, 587.33, 659.25, 783.99, 0.0
+        )
+
+        val noteSamples = (SAMPLE_RATE * 0.85).toInt()
+        melody.forEachIndexed { idx, freq ->
+            if (freq > 0.0) {
+                val start = idx * stepSamples
+                for (i in 0 until noteSamples) {
+                    val dest = (start + i) % totalSamples
+                    val tSec = i.toDouble() / SAMPLE_RATE
+                    val attack = (tSec / 0.025).coerceAtMost(1.0)
+                    val decay = exp(-3.4 * tSec)
+                    val tone = sin(2.0 * PI * freq * tSec) +
+                        0.22 * sin(2.0 * PI * (freq * 2.0) * tSec) * exp(-6.0 * tSec)
+                    buffer[dest] += tone * attack * decay * 0.095
+                }
+            }
+        }
+
+        return ShortArray(totalSamples) { idx ->
+            (buffer[idx] * Short.MAX_VALUE)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
     }
 
     fun play(effect: SoundEffect) {
@@ -228,7 +390,6 @@ object SoundEngine {
             .build()
         track.write(samples, 0, samples.size)
         track.play()
-        // Release after playback finishes
         val durationMs = (samples.size * 1000L / SAMPLE_RATE) + 80L
         Thread.sleep(durationMs)
         track.stop()

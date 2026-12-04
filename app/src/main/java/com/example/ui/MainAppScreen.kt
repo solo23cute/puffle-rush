@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Egg
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SportsEsports
@@ -47,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,7 @@ import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.WardrobeSlot
+import com.example.data.model.PowerJuice
 import com.example.data.model.UiState
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.BurstStyle
@@ -110,13 +114,40 @@ fun MainAppScreen(
     val puffleState by viewModel.puffleState.collectAsStateWithLifecycle()
     val selectedPetId by viewModel.selectedPetId.collectAsStateWithLifecycle()
     val isMuted by SoundEngine.isMuted.collectAsStateWithLifecycle()
+    val isMusicEnabled by SoundEngine.isMusicEnabled.collectAsStateWithLifecycle()
+
+    DisposableEffect(Unit) {
+        SoundEngine.startBackgroundMusic()
+        onDispose {
+            SoundEngine.stopBackgroundMusic()
+        }
+    }
 
     var currentTab by remember { mutableStateOf(PuffleTab.ROLLO_RUSH) }
     var currentBiome by remember { mutableStateOf(HollowBiome.LOLLIPOP_MEADOWS) }
+    var currentLevelNumber by remember { mutableStateOf(1) }
+    var clearedLevels by remember { mutableStateOf(setOf<Int>()) }
+    var activePowerJuices by remember { mutableStateOf(setOf(PowerJuice.TURBO_BERRY)) }
     var currentSeason by remember { mutableStateOf(HollowSeason.SPRING_FROSTING) }
     var currentWeather by remember { mutableStateOf(HollowWeather.CLEAR) }
     var unlockedPetPopupName by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val currentLevel = remember(currentLevelNumber) { GameCatalog.getLevel(currentLevelNumber) }
+
+    fun selectLevel(levelNumber: Int) {
+        val lvl = GameCatalog.getLevel(levelNumber)
+        currentLevelNumber = lvl.levelNumber
+        currentBiome = HollowBiome.entries.firstOrNull { it.name == lvl.biomeId } ?: HollowBiome.LOLLIPOP_MEADOWS
+    }
+
+    fun togglePowerJuice(juice: PowerJuice) {
+        activePowerJuices = if (juice in activePowerJuices) {
+            activePowerJuices - juice
+        } else {
+            activePowerJuices + juice
+        }
+    }
 
     if (currentTab != PuffleTab.ROLLO_RUSH) {
         BackHandler {
@@ -207,6 +238,16 @@ fun MainAppScreen(
                         }
                     },
                     actions = {
+                        IconButton(
+                            onClick = { SoundEngine.toggleMusic() },
+                            modifier = Modifier.testTag("toggle_music_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isMusicEnabled && !isMuted) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                                contentDescription = if (isMusicEnabled) "Mute background music" else "Play background music",
+                                tint = if (isMusicEnabled && !isMuted) MintGlow else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         IconButton(
                             onClick = { SoundEngine.toggleMute() },
                             modifier = Modifier.testTag("toggle_sound_button")
@@ -325,10 +366,32 @@ fun MainAppScreen(
                                             pets = data.pets,
                                             activePet = activePet,
                                             puffleState = puffleState,
+                                            currentLevel = currentLevel,
+                                            clearedLevels = clearedLevels,
+                                            activeJuices = activePowerJuices,
                                             currentBiome = currentBiome,
                                             currentSeason = currentSeason,
                                             currentWeather = currentWeather,
-                                            onBiomeChange = { currentBiome = it },
+                                            onSelectLevel = { selectLevel(it) },
+                                            onTogglePowerJuice = { togglePowerJuice(it) },
+                                            onEndLevelBounce = { lvl ->
+                                                val firstClear = lvl.levelNumber !in clearedLevels
+                                                clearedLevels = clearedLevels + lvl.levelNumber
+                                                activePowerJuices = activePowerJuices + lvl.featuredJuice
+                                                val coinsAwarded = if (firstClear) lvl.rewardCoins else (lvl.rewardCoins / 3L).coerceAtLeast(15L)
+                                                val rpAwarded = if (firstClear) lvl.rewardRp else 5L
+                                                viewModel.completeQuestReward(
+                                                    profile = data.profile,
+                                                    questTitle = "Level ${lvl.levelNumber}: ${lvl.title} End Bounce",
+                                                    rewardCoins = coinsAwarded,
+                                                    rewardRp = rpAwarded,
+                                                    rewardEggSpeciesId = null
+                                                )
+                                            },
+                                            onBiomeChange = { biome ->
+                                                currentBiome = biome
+                                                currentLevelNumber = GameCatalog.getLevelForBiome(biome.name).levelNumber
+                                            },
                                             onSeasonChange = { currentSeason = it },
                                             onWeatherChange = { currentWeather = it },
                                             onSelectPet = { viewModel.selectPet(it) },
@@ -354,7 +417,12 @@ fun MainAppScreen(
                                                     rewardEggSpeciesId = quest.rewardEggSpeciesId
                                                 )
                                             },
-                                            onPlayRolloRush = { currentTab = PuffleTab.ROLLO_RUSH }
+                                            onPlayRolloRush = { currentTab = PuffleTab.ROLLO_RUSH },
+                                            onSwitchMode = { tab ->
+                                                SoundEngine.play(SoundEffect.DASH_BURST)
+                                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                currentTab = tab
+                                            }
                                         )
                                     }
                                     PuffleTab.BREEDING -> {
@@ -404,6 +472,28 @@ fun MainAppScreen(
                                             pets = data.pets,
                                             activePet = activePet,
                                             puffleState = puffleState,
+                                            currentLevel = currentLevel,
+                                            clearedLevels = clearedLevels,
+                                            activeJuices = activePowerJuices,
+                                            onSelectLevel = { selectLevel(it) },
+                                            onTogglePowerJuice = { togglePowerJuice(it) },
+                                            onActivatePowerJuice = { juice ->
+                                                activePowerJuices = activePowerJuices + juice
+                                            },
+                                            onLevelCleared = { lvl ->
+                                                val firstClear = lvl.levelNumber !in clearedLevels
+                                                clearedLevels = clearedLevels + lvl.levelNumber
+                                                activePowerJuices = activePowerJuices + lvl.featuredJuice
+                                                if (firstClear) {
+                                                    viewModel.completeQuestReward(
+                                                        profile = data.profile,
+                                                        questTitle = "Level ${lvl.levelNumber}: ${lvl.title} Cleared",
+                                                        rewardCoins = lvl.rewardCoins,
+                                                        rewardRp = lvl.rewardRp,
+                                                        rewardEggSpeciesId = null
+                                                    )
+                                                }
+                                            },
                                             onSelectPet = { viewModel.selectPet(it) },
                                             onCareAction = { pet, action ->
                                                 viewModel.performCare(data.profile, pet, action, currentSeason)
@@ -422,6 +512,11 @@ fun MainAppScreen(
                                                     careHappinessGain = happinessGain,
                                                     capsuleSpeciesIds = capsules
                                                 )
+                                            },
+                                            onEnterSanctuary = {
+                                                SoundEngine.play(SoundEffect.DASH_BURST)
+                                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                currentTab = PuffleTab.SANCTUARY
                                             }
                                         )
                                     }

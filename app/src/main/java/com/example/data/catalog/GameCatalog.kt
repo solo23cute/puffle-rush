@@ -5,7 +5,9 @@ import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetAbility
 import com.example.data.model.PhysicalMutation
+import com.example.data.model.PowerJuice
 import com.example.data.model.RareMutation
+import com.example.data.model.SanctuaryLevel
 
 data class SpeciesDefinition(
     val id: String,
@@ -601,4 +603,148 @@ object GameCatalog {
             "Perform a 3-Parent Tri-Brid Splice combining 3 distinct species!"
         )
     )
+
+    val sanctuaryLevels: List<SanctuaryLevel> = listOf(
+        SanctuaryLevel(
+            levelNumber = 1,
+            biomeId = "LOLLIPOP_MEADOWS",
+            title = "Lollipop Meadows",
+            subtitle = "Sweet beginner slopes & sugar clouds",
+            goalMeters = 140L,
+            rewardCoins = 45L,
+            rewardRp = 15L,
+            featuredJuice = PowerJuice.TURBO_BERRY,
+            skyTopHex = "#150C38",
+            skyBottomHex = "#282F7A",
+            hillTopHex = "#38BDF8",
+            hillBottomHex = "#1D4ED8",
+            ridgeAccentHex = "#F9A8D4"
+        ),
+        SanctuaryLevel(
+            levelNumber = 2,
+            biomeId = "CHOCOLATE_FOREST",
+            title = "Chocolate Forest",
+            subtitle = "Rich cocoa hills & caramel drops",
+            goalMeters = 200L,
+            rewardCoins = 60L,
+            rewardRp = 18L,
+            featuredJuice = PowerJuice.MAGNET_NECTAR,
+            skyTopHex = "#26120E",
+            skyBottomHex = "#78350F",
+            hillTopHex = "#F59E0B",
+            hillBottomHex = "#92400E",
+            ridgeAccentHex = "#FDE68A"
+        ),
+        SanctuaryLevel(
+            levelNumber = 3,
+            biomeId = "NEON_SWAMPS",
+            title = "Neon Swamp",
+            subtitle = "Glowing slime ramps & reactor fizz",
+            goalMeters = 260L,
+            rewardCoins = 75L,
+            rewardRp = 22L,
+            featuredJuice = PowerJuice.SLURP_SHIELD,
+            skyTopHex = "#06231C",
+            skyBottomHex = "#164E63",
+            hillTopHex = "#4ADE80",
+            hillBottomHex = "#047857",
+            ridgeAccentHex = "#A3E635"
+        ),
+        SanctuaryLevel(
+            levelNumber = 4,
+            biomeId = "CRYSTAL_CANYON",
+            title = "Crystal Canyon",
+            subtitle = "Gemstone ridges & prism caverns",
+            goalMeters = 320L,
+            rewardCoins = 90L,
+            rewardRp = 25L,
+            featuredJuice = PowerJuice.PRISM_STAR,
+            skyTopHex = "#170B3B",
+            skyBottomHex = "#4C1D95",
+            hillTopHex = "#E879F9",
+            hillBottomHex = "#6D28D9",
+            ridgeAccentHex = "#67E8F9"
+        ),
+        SanctuaryLevel(
+            levelNumber = 5,
+            biomeId = "RAINBOW_HIGHLANDS",
+            title = "Rainbow Highlands",
+            subtitle = "Floating falls & gravity arcs",
+            goalMeters = 380L,
+            rewardCoins = 105L,
+            rewardRp = 28L,
+            featuredJuice = PowerJuice.TURBO_BERRY,
+            skyTopHex = "#2A0C4E",
+            skyBottomHex = "#1D4ED8",
+            hillTopHex = "#F472B6",
+            hillBottomHex = "#7C3AED",
+            ridgeAccentHex = "#FDE047"
+        ),
+        SanctuaryLevel(
+            levelNumber = 6,
+            biomeId = "FROSTING_PEAKS",
+            title = "Frosting Peaks",
+            subtitle = "Peppermint glaciers & snow crests",
+            goalMeters = 450L,
+            rewardCoins = 120L,
+            rewardRp = 32L,
+            featuredJuice = PowerJuice.SLURP_SHIELD,
+            skyTopHex = "#0B1D36",
+            skyBottomHex = "#1E40AF",
+            hillTopHex = "#E0F2FE",
+            hillBottomHex = "#0284C7",
+            ridgeAccentHex = "#7DD3FC"
+        ),
+        SanctuaryLevel(
+            levelNumber = 7,
+            biomeId = "MOLTEN_FUDGE_VOLCANO",
+            title = "Fudge Volcano",
+            subtitle = "Hot caramel lava & ember launches",
+            goalMeters = 520L,
+            rewardCoins = 135L,
+            rewardRp = 36L,
+            featuredJuice = PowerJuice.TURBO_BERRY,
+            skyTopHex = "#2F0E12",
+            skyBottomHex = "#991B1B",
+            hillTopHex = "#FB7185",
+            hillBottomHex = "#B45309",
+            ridgeAccentHex = "#FACC15"
+        ),
+        SanctuaryLevel(
+            levelNumber = 8,
+            biomeId = "MARSHMALLOW_SKYLANDS",
+            title = "Skylands",
+            subtitle = "Whipped cloud islands & sky rings",
+            goalMeters = 600L,
+            rewardCoins = 150L,
+            rewardRp = 42L,
+            featuredJuice = PowerJuice.MAGNET_NECTAR,
+            skyTopHex = "#1E1B4B",
+            skyBottomHex = "#4338CA",
+            hillTopHex = "#C4B5FD",
+            hillBottomHex = "#6366F1",
+            ridgeAccentHex = "#F8FAFC"
+        ),
+        SanctuaryLevel(
+            levelNumber = 9,
+            biomeId = "COSMIC_EXPANSE",
+            title = "Cosmic Expanse",
+            subtitle = "Starfall void & dimensional finale",
+            goalMeters = 700L,
+            rewardCoins = 180L,
+            rewardRp = 50L,
+            featuredJuice = PowerJuice.PRISM_STAR,
+            skyTopHex = "#060414",
+            skyBottomHex = "#1E1B4B",
+            hillTopHex = "#A855F7",
+            hillBottomHex = "#312E81",
+            ridgeAccentHex = "#FDE047"
+        )
+    )
+
+    fun getLevel(levelNumber: Int): SanctuaryLevel =
+        sanctuaryLevels.firstOrNull { it.levelNumber == levelNumber } ?: sanctuaryLevels.first()
+
+    fun getLevelForBiome(biomeId: String): SanctuaryLevel =
+        sanctuaryLevels.firstOrNull { it.biomeId == biomeId } ?: sanctuaryLevels.first()
 }

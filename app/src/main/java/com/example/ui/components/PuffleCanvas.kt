@@ -31,6 +31,8 @@ import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetRecord
 import com.example.data.model.PhysicalMutation
+import com.example.data.model.PuffleAssetModel
+import com.example.data.model.PuffleTuftStyle
 import com.example.data.model.RareMutation
 import com.example.domain.GeneticsEngine
 import kotlin.math.PI
@@ -67,8 +69,10 @@ fun PuffleAvatarCanvas(
         label = "shimmer"
     )
 
-    val primaryColor = Color(GeneticsEngine.parseHexSafe(pet.effectiveBodyHex))
-    val secondaryColor = Color(GeneticsEngine.parseHexSafe(pet.secondaryColorHex))
+    val assetModel = PuffleAssetModel.forPet(pet)
+    val primaryColor = Color(GeneticsEngine.parseHexSafe(assetModel.primaryHex))
+    val secondaryColor = Color(GeneticsEngine.parseHexSafe(assetModel.secondaryHex))
+    val cheekHighlightColor = Color(GeneticsEngine.parseHexSafe(assetModel.cheekHighlightHex))
 
     Canvas(modifier = modifier) {
         val minDim = size.minDimension
@@ -201,12 +205,14 @@ fun PuffleAvatarCanvas(
                     )
                 }
 
-                // 3. Sweeping Layered Club Penguin Top Fur Crest + Brow/Cheek Plumes (App Icon Painterly Style)
+                // 3. Sweeping Layered Club Penguin Top Fur Crest + Brow Plumes (Classic Round Silhouette, Zero Side Triangles)
                 drawIconStyleSweepingCrest(
                     center = puffleCenter,
                     radius = radius,
                     primary = primaryColor,
                     secondary = secondaryColor,
+                    tuftStyle = assetModel.tuftStyle,
+                    crestCount = assetModel.crestCount,
                     shimmer = shimmer,
                     phase = phase,
                     isRollingMode = isRollingMode
@@ -217,11 +223,12 @@ fun PuffleAvatarCanvas(
 
                 // 4. Iconic Club Penguin Big Glossy Cosmic-Gem Eyes, Cute Eyebrows & `:3` Smile
                 drawIconClubPenguinFace(
-                    eyeStyle = pet.eyeEnum,
+                    eyeStyle = assetModel.eyeStyle,
                     center = puffleCenter,
                     radius = radius,
                     primary = primaryColor,
                     secondary = secondaryColor,
+                    cheekHighlight = cheekHighlightColor,
                     shimmer = shimmer,
                     isHappy = pet.happiness >= 45L || isRollingMode
                 )
@@ -372,6 +379,8 @@ private fun DrawScope.drawIconStyleSweepingCrest(
     radius: Float,
     primary: Color,
     secondary: Color,
+    tuftStyle: PuffleTuftStyle,
+    crestCount: Int,
     shimmer: Float,
     phase: Float,
     isRollingMode: Boolean
@@ -381,28 +390,50 @@ private fun DrawScope.drawIconStyleSweepingCrest(
     val brightCrest = lerp(primary, Color.White, 0.58f)
     val violetHint = lerp(secondary, Color(0xFFC084FC), 0.45f)
 
-    // Sweeping Club Penguin top hair locks (5 layered painterly curves)
-    val crestLocks = listOf(
+    // Sweeping Club Penguin top hair locks driven by species asset model (only top crown, zero side triangles)
+    val baseCrests = listOf(
         Triple(-26f, 1.30f, lerp(secondary, brightCrest, 0.5f)),
         Triple(-8f, 1.44f, brightCrest),
         Triple(12f, 1.38f, lerp(primary, secondary, 0.55f)),
-        Triple(28f, 1.24f, violetHint)
-    )
-    crestLocks.forEachIndexed { idx, (angle, lenMult, tipCol) ->
-        drawFeatherPlume(
-            center = Offset(center.x, center.y - radius * 0.10f),
-            angleDeg = angle + sway * (0.6f + idx * 0.15f),
-            baseDist = radius * 0.52f,
-            tipDist = radius * lenMult,
-            halfWidth = radius * 0.24f,
-            curveSkew = 0.22f,
-            baseColor = deepTone,
-            tipColor = tipCol
-        )
+        Triple(28f, 1.24f, violetHint),
+        Triple(-16f, 1.34f, lerp(brightCrest, secondary, 0.35f)),
+        Triple(4f, 1.48f, brightCrest)
+    ).take(crestCount.coerceIn(3, 6))
+
+    val skewAmount = when (tuftStyle) {
+        PuffleTuftStyle.CURLY_CLOUD -> 0.28f
+        PuffleTuftStyle.FLAME_SWIRL -> 0.14f
+        PuffleTuftStyle.SWIRL_CREST -> 0.30f
+        else -> 0.22f
     }
 
-    // Lush inner forehead eyebrow fur plumes framing the soft round face (sides stay softly rounded!)
-    val faceFrameAngles = listOf(-42f, -22f, 22f, 42f)
+    baseCrests.forEachIndexed { idx, (angle, lenMult, tipCol) ->
+        if (tuftStyle == PuffleTuftStyle.CURLY_CLOUD && idx % 2 == 1) {
+            val rad = (angle - 90f) * (PI.toFloat() / 180f)
+            drawCircle(
+                brush = Brush.radialGradient(listOf(tipCol, primary)),
+                radius = radius * 0.24f,
+                center = Offset(
+                    center.x + cos(rad) * radius * 0.96f,
+                    center.y + sin(rad) * radius * 1.02f
+                )
+            )
+        } else {
+            drawFeatherPlume(
+                center = Offset(center.x, center.y - radius * 0.10f),
+                angleDeg = angle + sway * (0.6f + idx * 0.15f),
+                baseDist = radius * 0.52f,
+                tipDist = radius * lenMult,
+                halfWidth = radius * 0.24f,
+                curveSkew = skewAmount,
+                baseColor = deepTone,
+                tipColor = tipCol
+            )
+        }
+    }
+
+    // Lush inner forehead eyebrow fur plumes framing the soft round face (sides stay smoothly rounded!)
+    val faceFrameAngles = listOf(-38f, -20f, 20f, 38f)
     faceFrameAngles.forEachIndexed { idx, deg ->
         val tipCol = lerp(primary, Color.White, 0.46f + (idx % 2) * 0.12f)
         drawFeatherPlume(
@@ -526,6 +557,7 @@ private fun DrawScope.drawIconClubPenguinFace(
     radius: Float,
     primary: Color,
     secondary: Color,
+    cheekHighlight: Color,
     shimmer: Float,
     isHappy: Boolean
 ) {
@@ -646,12 +678,12 @@ private fun DrawScope.drawIconClubPenguinFace(
         }
     }
 
-    // Glowing coral airbrushed cheeks (ic_puffle_icon.jpg style)
+    // Glowing airbrushed cheeks driven by PuffleAssetModel cheekHighlight
     listOf(-0.56f, 0.56f).forEach { relX ->
         val cheekCenter = Offset(center.x + relX * radius, center.y + radius * 0.22f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFB7185).copy(alpha = 0.58f), Color.Transparent),
+                colors = listOf(cheekHighlight.copy(alpha = 0.56f), Color.Transparent),
                 center = cheekCenter,
                 radius = radius * 0.24f
             ),

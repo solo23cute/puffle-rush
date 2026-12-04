@@ -152,7 +152,7 @@ fun PuffleCareDashboard(
                             )
                         }
                         Text(
-                            text = puffleState.moodSummary,
+                            text = "${puffleState.assetModel.tuftStyle.label} • ${puffleState.moodSummary}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
