@@ -50,8 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundEffect
+import com.example.data.catalog.CreatureTraits
 import com.example.audio.SoundEngine
-import com.example.data.model.PuffleState
+import com.example.ui.model.PuffleState
 import com.example.ui.theme.CoralPop
 import com.example.ui.theme.CyanPulse
 import com.example.ui.theme.GoldCoin
@@ -63,7 +64,9 @@ fun PuffleCareDashboard(
     puffleState: PuffleState,
     onCareAction: (CareAction) -> Unit,
     onTogglePeriodicUpdates: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Award shown on each care button, from the same rule used to pay it out. */
+    coinPreview: (CareAction) -> Long = { it.coinReward }
 ) {
     val moodColor = when {
         puffleState.overallWellbeing >= 80L -> MintGlow
@@ -85,6 +88,7 @@ fun PuffleCareDashboard(
         ),
         modifier = modifier
             .fillMaxWidth()
+            .auroraFrame(cornerRadius = 18.dp)
             .testTag("puffle_care_dashboard")
     ) {
         Surface(
@@ -151,10 +155,20 @@ fun PuffleCareDashboard(
                                 modifier = Modifier.height(26.dp)
                             )
                         }
+                        val styleLabel = puffleState.assetModel.creatureStyle.label
+                            .ifBlank { puffleState.assetModel.tuftStyle.label }
+                        val trait = CreatureTraits.forSpecies(puffleState.speciesId)
                         Text(
-                            text = "${puffleState.assetModel.tuftStyle.label} • ${puffleState.moodSummary}",
+                            text = "$styleLabel • ${trait.title}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = trait.blurb,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -215,6 +229,7 @@ fun PuffleCareDashboard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     DashboardCareButton(
+                        coins = coinPreview(CareAction.FEED),
                         action = CareAction.FEED,
                         icon = Icons.Filled.Restaurant,
                         accent = CoralPop,
@@ -226,6 +241,7 @@ fun PuffleCareDashboard(
                         onCareAction(CareAction.FEED)
                     }
                     DashboardCareButton(
+                        coins = coinPreview(CareAction.CLEAN),
                         action = CareAction.CLEAN,
                         icon = Icons.Filled.Bathtub,
                         accent = CyanPulse,
@@ -237,6 +253,7 @@ fun PuffleCareDashboard(
                         onCareAction(CareAction.CLEAN)
                     }
                     DashboardCareButton(
+                        coins = coinPreview(CareAction.PLAY),
                         action = CareAction.PLAY,
                         icon = Icons.Filled.AutoAwesome,
                         accent = MintGlow,
@@ -301,6 +318,7 @@ private fun PuffleStatBarRow(
 
 @Composable
 private fun DashboardCareButton(
+    coins: Long,
     action: CareAction,
     icon: ImageVector,
     accent: Color,
@@ -333,7 +351,7 @@ private fun DashboardCareButton(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "+${action.coinReward}c",
+                text = "+${coins}c",
                 style = MaterialTheme.typography.labelSmall,
                 color = GoldCoin
             )

@@ -87,20 +87,24 @@ import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.HollowQuest
+import com.example.data.catalog.SpeciesColorPresets
 import com.example.data.model.AnimationStyle
 import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetAbility
 import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
-import com.example.data.model.PuffleState
+import com.example.ui.model.PuffleState
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.UserProfile
+import com.example.data.catalog.CreatureTraits
 import com.example.domain.GeneticsEngine
 import com.example.ui.PuffleTab
 import com.example.ui.components.BurstStyle
+import com.example.ui.components.CoatSwatch
 import com.example.ui.components.HollowBiome
 import com.example.ui.components.HollowSeason
+import com.example.ui.components.careCoinReward
 import com.example.ui.components.HollowWeather
 import com.example.ui.components.ParticleBus
 import com.example.ui.components.PuffleAvatarCanvas
@@ -714,7 +718,14 @@ fun SanctuaryScreen(
                         PuffleCareDashboard(
                             puffleState = puffleState,
                             onCareAction = { action -> onCareAction(activePet, action) },
-                            onTogglePeriodicUpdates = onTogglePeriodicUpdates
+                            onTogglePeriodicUpdates = onTogglePeriodicUpdates,
+                            coinPreview = { action ->
+                                CreatureTraits.careCoins(
+                                    currentSeason.careCoinReward(action.coinReward),
+                                    pets,
+                                    puffleState.speciesId
+                                )
+                            }
                         )
 
                         // Enter Current Level in Rollo Rush + Powers + Next Level
@@ -1191,21 +1202,34 @@ private fun CreatorForgeDialog(
                         )
                     }
                 }
+                val speciesCoats = remember(selectedSpeciesId) { SpeciesColorPresets.forSpecies(selectedSpeciesId) }
+                if (speciesCoats.isNotEmpty()) {
+                    Text(
+                        "${GameCatalog.getSpecies(selectedSpeciesId).name} Coats",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.Start)
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        speciesCoats.forEach { preset ->
+                            CoatSwatch(
+                                swatch = preset,
+                                selected = selectedColorHex == preset.hex,
+                                onSelect = { picked -> selectedColorHex = picked.hex }
+                            )
+                        }
+                    }
+                }
                 Text("Color Coat", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.Start))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GameCatalog.colorSwatches.forEach { swatch ->
-                        val c = Color(GeneticsEngine.parseHexSafe(swatch.hex))
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .border(
-                                    width = if (selectedColorHex == swatch.hex) 3.dp else 1.dp,
-                                    color = if (selectedColorHex == swatch.hex) Color.White else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { selectedColorHex = swatch.hex }
+                        CoatSwatch(
+                            swatch = swatch,
+                            selected = selectedColorHex == swatch.hex,
+                            onSelect = { picked -> selectedColorHex = picked.hex }
                         )
                     }
                 }

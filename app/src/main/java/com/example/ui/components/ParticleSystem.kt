@@ -83,7 +83,47 @@ enum class HollowBiome(
         "Deep space hum & stardust",
         "#0B081D",
         listOf(0xFFA855F7, 0xFF38BDF8, 0xFFFDE047, 0xFFF472B6)
+    ),
+    CANDY_CANE_CAVERNS(
+        "Candy Cane Caverns",
+        "Mint dripstone & peppermint echoes",
+        "#1A1026",
+        listOf(0xFFFB7185, 0xFFF8FAFC, 0xFF34D399, 0xFFF9A8D4)
+    ),
+    AURORA_TUNDRA(
+        "Aurora Tundra",
+        "Solar wind & frozen fireflies",
+        "#081A2E",
+        listOf(0xFF5EEAD4, 0xFFA3E635, 0xFF818CF8, 0xFFF0F9FF)
+    ),
+    BUBBLEGUM_BAYOU(
+        "Bubblegum Bayou",
+        "Sticky swamp pops & pink mist",
+        "#241029",
+        listOf(0xFFF472B6, 0xFFC084FC, 0xFFFDE047, 0xFF22D3EE)
+    ),
+    OBSIDIAN_OASIS(
+        "Obsidian Oasis",
+        "Glass dunes & volcanic shimmer",
+        "#101018",
+        listOf(0xFF1E293B, 0xFFF97316, 0xFFFACC15, 0xFF38BDF8)
+    ),
+    STARLIGHT_SUMMIT(
+        "Starlight Summit",
+        "Rose aurora & comet chimes",
+        "#082F3A",
+        listOf(0xFFFB7185, 0xFF5EEAD4, 0xFFFDE68A, 0xFFE0F2FE)
     )
+}
+
+/**
+ * The one season coin rule: care awards and the care-button preview both call this,
+ * so the number on the button always matches the coins the player receives.
+ */
+fun HollowSeason.careCoinReward(base: Long): Long = when (this) {
+    HollowSeason.CANDY_SUMMER -> (base * 1.25f).toLong().coerceAtLeast(base + 4L)
+    HollowSeason.FROSTBITE_WINTER -> base + 3L
+    else -> base
 }
 
 enum class HollowSeason(val label: String, val bonusDesc: String) {
@@ -121,10 +161,14 @@ data class ParticleBurstEvent(
 )
 
 object ParticleBus {
+    /** Accessibility: reduce-motion disables burst celebration without touching game logic. */
+    var motionEnabled: Boolean = true
+
     private val _bursts = MutableSharedFlow<ParticleBurstEvent>(extraBufferCapacity = 24)
     val bursts = _bursts.asSharedFlow()
 
     fun emit(style: BurstStyle, normX: Float = 0.5f, normY: Float = 0.42f) {
+        if (!motionEnabled) return
         _bursts.tryEmit(ParticleBurstEvent(style, normX, normY))
     }
 }

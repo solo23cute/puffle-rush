@@ -16,8 +16,8 @@ class SanctuaryLevelsAndAudioTest {
     @Test
     fun sanctuaryLevelsCoverAllBiomesWithAscendingGoals() {
         val levels = GameCatalog.sanctuaryLevels
-        assertEquals(9, levels.size)
-        assertEquals((1..9).toList(), levels.map { it.levelNumber })
+        assertEquals(14, levels.size)
+        assertEquals((1..14).toList(), levels.map { it.levelNumber })
 
         val biomeIds = HollowBiome.entries.map { it.name }.toSet()
         var previousGoal = 0L
