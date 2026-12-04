@@ -59,11 +59,15 @@ import com.example.data.catalog.GameCatalog
 import com.example.data.model.PetRecord
 import com.example.data.model.PuffleStats
 import com.example.data.model.SanctuaryLevel
+import com.example.domain.BossFight
+import com.example.domain.BossKind
+import com.example.domain.BossRules
 import com.example.domain.Camera3D
 import com.example.domain.GeneticsEngine
 import com.example.domain.Obstacle3D
 import com.example.domain.Projection3D
 import com.example.domain.RunRewards
+import com.example.domain.RunnerRules3D
 import com.example.domain.RunnerLanes
 import com.example.domain.StatEffects
 import com.example.domain.Terrain3D
@@ -123,6 +127,8 @@ private enum class CellKind(
     SPIKE(Obstacle3D.SPIKE),
     BOULDER(Obstacle3D.BOULDER),
     BLADE(Obstacle3D.BLADE),
+    BOSS_ORB,
+    BOSS_SHOT,
     POWER_MAGNET(power = Power3D.MAGNET),
     POWER_SHIELD(power = Power3D.SHIELD),
     POWER_SPEED(power = Power3D.SPEED),
@@ -214,9 +220,50 @@ fun Rollo3DRunScreen(
     var sliding by remember(runKey) { mutableFloatStateOf(0f) }
     var combo by remember(runKey) { mutableIntStateOf(0) }
     var comboTimer by remember(runKey) { mutableFloatStateOf(0f) }
+    var boss by remember(runKey) { mutableStateOf<BossFight?>(null) }
+    var bossOrbTimer by remember(runKey) { mutableFloatStateOf(3.4f) }
+    var bossShotTimer by remember(runKey) { mutableFloatStateOf(2.2f) }
+
+    fun clearGate() {
+        val cleared = GameCatalog.getLevel(stageLevelNumber)
+        gatesCleared++
+        val reward = cleared.rewardCoins.coerceAtLeast(50L)
+        coins += reward
+        score += reward * 15L
+        health = (health + 15).coerceAtMost(MAX_HEALTH_3D)
+        onGateCleared(cleared)
+        SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
+        status = "LV.${cleared.levelNumber} GATE! +${reward}c · +15 HP"
+        statusTimer = 3f
+        val nextLevel = if (stageLevelNumber >= GameCatalog.sanctuaryLevels.size) 1 else stageLevelNumber + 1
+        stageLevelNumber = nextLevel
+        onSelectLevel(nextLevel)
+        nextGateMeters = distance + GameCatalog.getLevel(nextLevel).goalMeters
+    }
 
     fun jump() {
-        if (finished || paused || jumpsLeft <= 0) return
+        if (finished || paused) return
+        val fight = boss
+        if (fight != null && fight.weakPointOpen) {
+            if (fight.dash()) {
+                SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
+                if (fight.defeated) {
+                    coins += 150L
+                    score += 1500L
+                    health = (health + 20).coerceAtMost(MAX_HEALTH_3D)
+                    status = "BOSS DEFEATED! +150c · +20 HP"
+                    statusTimer = 3f
+                    boss = null
+                    nextSpawnZ = maxOf(nextSpawnZ, distance + 24f)
+                    clearGate()
+                } else {
+                    status = "WEAK POINT HIT! ${fight.health}/${fight.maxHealth}"
+                    statusTimer = 2.2f
+                }
+            }
+            return
+        }
+        if (jumpsLeft <= 0) return
         val mult = StatEffects.jumpMultiplier(petStats)
         velY = if (jumpsLeft == 2) 8.7f * mult else 7.9f * mult
         jumpsLeft -= 1
@@ -227,8 +274,8 @@ fun Rollo3DRunScreen(
 
     fun slide() {
         if (finished || paused) return
-        if (playerY > 0.05f) velY = -18f
-        sliding = 0.6f
+        velY = RunnerRules3D.slideFallVelocity(playerY, velY)
+        sliding = RunnerRules3D.SLIDE_SECONDS
         SoundEngine.play(SoundEffect.UI_CLICK)
     }
 
@@ -304,7 +351,7 @@ fun Rollo3DRunScreen(
             cells.add(Cell(CellKind.CAPSULE, Random.nextInt(-1, 2), nextCapsuleZ, y = 1.5f))
             nextCapsuleZ += (160f - petStats.luck / 8f).coerceIn(110f, 160f)
         }
-        while (nextSpawnZ < distance + 78f) {
+        while (boss == null && nextSpawnZ < distance + 78f) {
             val z = nextSpawnZ
             val roll = Random.nextFloat()
             when {
@@ -362,31 +409,47 @@ fun Rollo3DRunScreen(
         if (speedTimer > 0f) speedTimer = (speedTimer - dt).coerceAtLeast(0f)
         if (invincibleTimer > 0f) invincibleTimer = (invincibleTimer - dt).coerceAtLeast(0f)
         if (statusTimer > 0f) statusTimer = (statusTimer - dt).coerceAtLeast(0f)
-        if (sliding > 0f) sliding = (sliding - dt).coerceAtLeast(0f)
+        if (sliding > 0f) sliding = RunnerRules3D.slideTimerAfter(sliding, dt)
         if (comboTimer > 0f) {
-            comboTimer = (comboTimer - dt).coerceAtLeast(0f)
+            comboTimer = RunnerRules3D.comboTimerAfter(comboTimer, dt)
             if (comboTimer == 0f) combo = 0
         }
 
         score = distance.toLong() * 4L + coins * 15L
         spawnAhead()
 
-        // End-of-level bounce gate: bank the reward, unlock the world and move the palette on.
-        if (distance >= nextGateMeters) {
-            val cleared = GameCatalog.getLevel(stageLevelNumber)
-            gatesCleared++
-            val reward = cleared.rewardCoins.coerceAtLeast(50L)
-            coins += reward
-            score += reward * 15L
-            health = (health + 15).coerceAtMost(MAX_HEALTH_3D)
-            onGateCleared(cleared)
-            SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
-            status = "LV.${cleared.levelNumber} GATE! +${reward}c · +15 HP"
-            statusTimer = 3f
-            val nextLevel = if (stageLevelNumber >= GameCatalog.sanctuaryLevels.size) 1 else stageLevelNumber + 1
-            stageLevelNumber = nextLevel
-            onSelectLevel(nextLevel)
-            nextGateMeters += GameCatalog.getLevel(nextLevel).goalMeters
+        // Every third gate is a boss encounter; the gate only clears once the boss is beaten.
+        if (distance >= nextGateMeters && boss == null) {
+            val gateNumber = gatesCleared + 1
+            if (BossRules.shouldSpawn(gateNumber)) {
+                val fight = BossFight(BossRules.bossFor(gateNumber), nextGateMeters)
+                boss = fight
+                bossOrbTimer = 0f
+                bossShotTimer = 2.4f
+                status = "BOSS · ${fight.kind.title.uppercase()} — COLLECT ${BossRules.ORBS_TO_CHARGE} ORBS"
+                statusTimer = 3.6f
+                SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
+            } else {
+                clearGate()
+            }
+        }
+
+        boss?.let { fight ->
+            fight.tick(dt)
+            if (!fight.weakPointOpen) {
+                bossOrbTimer -= dt
+                if (bossOrbTimer <= 0f && cells.none { it.kind == CellKind.BOSS_ORB && !it.resolved }) {
+                    repeat(3) { index ->
+                        cells.add(Cell(CellKind.BOSS_ORB, Random.nextInt(-1, 2), distance + 12f + index * 6f))
+                    }
+                    bossOrbTimer = 3.4f
+                }
+            }
+            bossShotTimer -= dt
+            if (bossShotTimer <= 0f) {
+                cells.add(Cell(CellKind.BOSS_SHOT, Random.nextInt(-1, 2), distance + 14f, y = 0.9f))
+                bossShotTimer = 1.8f
+            }
         }
 
         for (i in cells.indices.reversed()) {
@@ -395,6 +458,39 @@ fun Rollo3DRunScreen(
             val power = cell.kind.power
             val obstacle = cell.kind.obstacle
             when {
+                cell.kind == CellKind.BOSS_ORB -> {
+                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 1.6f) {
+                        cell.resolved = true
+                        val fight = boss
+                        if (fight != null && fight.collectOrb()) {
+                            score += 80L
+                            status = if (fight.weakPointOpen) "WEAK POINT OPEN — SWIPE UP!" else "ORB ${fight.orbs}/${BossRules.ORBS_TO_CHARGE}"
+                            statusTimer = 1.8f
+                            SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
+                        }
+                    }
+                }
+                cell.kind == CellKind.BOSS_SHOT -> {
+                    // Grounded Puffles take the hit; a jump clears the shot.
+                    if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 0.9f && invuln <= 0f) {
+                        cell.resolved = true
+                        if (invincibleTimer > 0f) {
+                            puff = 1f
+                        } else if (shieldReady) {
+                            shieldReady = false
+                            invuln = 0.9f
+                            SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
+                        } else {
+                            health = (health - 14).coerceAtLeast(0)
+                            invuln = 0.8f
+                            flash = 0.7f
+                            combo = RunnerRules3D.comboAfterDamage()
+                            comboTimer = 0f
+                            SoundEngine.play(SoundEffect.UI_CANCEL)
+                            if (health <= 0) endRun()
+                        }
+                    }
+                }
                 power != null -> {
                     if (cell.lane == playerLane && abs(z) < 1.0f && playerY < 1.5f) {
                         cell.resolved = true
@@ -438,9 +534,9 @@ fun Rollo3DRunScreen(
                     val heightHit = abs((playerY + 0.35f) - cell.y) < 1.1f || magnetHit
                     if (laneHit && heightHit && abs(z) < 1.15f) {
                         cell.resolved = true
-                        combo += 1
-                        comboTimer = 2.4f
-                        val multiplier = 1L + (combo / 10).coerceAtMost(4)
+                        combo = RunnerRules3D.comboAfterPickup(combo)
+                        comboTimer = RunnerRules3D.COMBO_WINDOW
+                        val multiplier = RunnerRules3D.comboMultiplier(combo)
                         val gain = (if (cell.kind == CellKind.GEM) 5L else 1L) * multiplier
                         coins += gain
                         score += gain * 15L
@@ -454,9 +550,9 @@ fun Rollo3DRunScreen(
                 !cell.resolved &&
                     cell.lane == playerLane &&
                     abs(z) < 0.95f &&
-                    (if (cell.kind == CellKind.BLADE) sliding <= 0.02f && playerY < 1.3f else playerY < obstacle.height) -> {
+                    (if (cell.kind == CellKind.BLADE) RunnerRules3D.bladeHits(sliding, playerY) else playerY < obstacle.height) -> {
                     cell.resolved = true
-                    combo = 0
+                    combo = RunnerRules3D.comboAfterDamage()
                     comboTimer = 0f
                     if (invincibleTimer > 0f) {
                         puff = 1f
@@ -906,6 +1002,18 @@ fun Rollo3DRunScreen(
                             style = Stroke(width = 2.5f)
                         )
                     }
+                    CellKind.BOSS_ORB -> {
+                        val r = (p.scale * 0.3f).coerceAtLeast(3f)
+                        drawCircle(Color(0xFF22D3EE).copy(alpha = 0.3f), r * 2f, Offset(p.x, p.y))
+                        drawCircle(Color(0xFF67E8F9), r, Offset(p.x, p.y))
+                        drawCircle(Color.White.copy(alpha = 0.75f), r * 0.3f, Offset(p.x - r * 0.3f, p.y - r * 0.3f))
+                    }
+                    CellKind.BOSS_SHOT -> {
+                        val r = (p.scale * 0.34f).coerceAtLeast(4f)
+                        drawCircle(Color(0xFFDC2626).copy(alpha = 0.35f), r * 1.7f, Offset(p.x, p.y))
+                        drawCircle(Color(0xFFEF4444), r, Offset(p.x, p.y))
+                        drawCircle(Color(0xFFFCA5A5), r * 0.35f, Offset(p.x - r * 0.25f, p.y - r * 0.25f))
+                    }
                     CellKind.BLADE -> {
                         val r = (p.scale * 0.62f).coerceAtLeast(4f)
                         val angle = (distance * 260f + cell.worldZ * 40f) * (PI.toFloat() / 180f)
@@ -933,6 +1041,27 @@ fun Rollo3DRunScreen(
                         }
                         drawPath(diamond, power.color)
                         drawPath(diamond, Color.White.copy(alpha = 0.7f), style = Stroke(width = 2f))
+                    }
+                }
+            }
+
+            // Boss body ahead of the runner
+            boss?.let { fight ->
+                val bossX = sin(distance * 0.28f) * RunnerLanes.SPACING
+                val bossZ = 13f
+                val bossY = Terrain3D.height(distance + bossZ) + 1.55f
+                val bp = project(bossX, bossY, bossZ)
+                if (bp != null) {
+                    val r = (bp.scale * 1.2f).coerceAtLeast(16f)
+                    drawCircle(Color(fight.kind.bodyArgb).copy(alpha = 0.22f), r * 1.55f, Offset(bp.x, bp.y))
+                    drawCircle(Color(fight.kind.bodyArgb), r, Offset(bp.x, bp.y))
+                    drawCircle(Color(fight.kind.accentArgb), r * 0.72f, Offset(bp.x, bp.y + r * 0.16f))
+                    drawCircle(Color.White, r * 0.25f, Offset(bp.x - r * 0.36f, bp.y - r * 0.2f))
+                    drawCircle(Color.White, r * 0.25f, Offset(bp.x + r * 0.36f, bp.y - r * 0.2f))
+                    drawCircle(Color(0xFF0F172A), r * 0.12f, Offset(bp.x - r * 0.36f, bp.y - r * 0.18f))
+                    drawCircle(Color(0xFF0F172A), r * 0.12f, Offset(bp.x + r * 0.36f, bp.y - r * 0.18f))
+                    if (fight.weakPointOpen) {
+                        drawCircle(Color.White.copy(alpha = 0.4f), r * 1.3f, Offset(bp.x, bp.y), style = Stroke(5f))
                     }
                 }
             }
@@ -1114,6 +1243,52 @@ fun Rollo3DRunScreen(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
+                )
+            }
+
+            boss?.let { fight ->
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "BOSS · ${fight.kind.title}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFDE047)
+                    )
+                    Text(
+                        text = "${fight.health}/${fight.maxHealth}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 3.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fight.health.toFloat() / fight.maxHealth.toFloat())
+                            .background(CoralPop)
+                    )
+                }
+                Text(
+                    text = if (fight.weakPointOpen) {
+                        "WEAK POINT OPEN — SWIPE UP TO DASH"
+                    } else {
+                        "COLLECT ENERGY ORBS ${fight.orbs}/${BossRules.ORBS_TO_CHARGE}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (fight.weakPointOpen) Color(0xFFFDE047) else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(top = 3.dp)
                 )
             }
 
