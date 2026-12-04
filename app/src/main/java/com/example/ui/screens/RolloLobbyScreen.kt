@@ -57,6 +57,7 @@ import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
 import com.example.data.model.PetRecord
 import com.example.data.model.SanctuaryLevel
+import com.example.data.model.TrainingLevels
 import com.example.data.model.UserProfile
 import com.example.domain.DailyModifier
 import com.example.domain.GeneticsEngine
@@ -101,6 +102,9 @@ fun RolloLobbyScreen(
     bestDistanceMeters: Long,
     bestScore: Long,
     totalRuns: Int,
+    keeperLevel: Int = 1,
+    skillPoints: Int = 0,
+    training: TrainingLevels = TrainingLevels(),
     selectedTrail: TrailStyle,
     dailyModifier: DailyModifier,
     dailyDone: Boolean,
@@ -123,7 +127,7 @@ fun RolloLobbyScreen(
     val accent = currentLevel.biomeAccent()
     val rarity = PuffleStatSystem.rarityOf(activePet)
     val rarityAccent = gameHex(rarity.accentHex)
-    val stats = remember(activePet) { PuffleStatSystem.statsFor(activePet) }
+    val stats = remember(activePet, training) { PuffleStatSystem.statsFor(activePet, training) }
     var showOrbGuide by remember { mutableStateOf(false) }
 
     Column(
@@ -144,7 +148,14 @@ fun RolloLobbyScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    MicroLabel("Endless runner", color = accent)
+                    MicroLabel(
+                        text = if (skillPoints > 0) {
+                            "Keeper Lv $keeperLevel · $skillPoints SP to spend"
+                        } else {
+                            "Keeper Lv $keeperLevel · endless runner"
+                        },
+                        color = if (skillPoints > 0) GoldCoin else accent
+                    )
                     Text(
                         text = "Rollo Rush",
                         style = MaterialTheme.typography.displaySmall,

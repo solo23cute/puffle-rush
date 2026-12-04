@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
@@ -29,6 +34,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Toll
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Icon
@@ -53,7 +59,10 @@ import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
 import com.example.data.model.PetRecord
+import com.example.data.model.KeeperProgress
 import com.example.data.model.PowerJuice
+import com.example.data.model.TrainingLevels
+import com.example.data.model.TrainingTrack
 import com.example.data.model.UserProfile
 import com.example.domain.TrailStyle
 import com.example.ui.PuffleTab
@@ -79,6 +88,7 @@ import com.example.ui.theme.VioletPrism
 import com.example.ui.viewmodel.CareAction
 
 private enum class ShopSection(val label: String) {
+    UPGRADES("Training"),
     JUICES("Juices"),
     TRAILS("Trails"),
     CAPSULES("Capsules"),
@@ -99,7 +109,10 @@ fun RolloShopScreen(
     activeJuices: Set<PowerJuice>,
     selectedTrail: TrailStyle,
     bestDistanceMeters: Long,
+    training: TrainingLevels = TrainingLevels(),
+    keeper: KeeperProgress = KeeperProgress(0L),
     onTogglePowerJuice: (PowerJuice) -> Unit,
+    onTrain: (TrainingTrack) -> Unit = {},
     onSelectTrail: (TrailStyle) -> Unit,
     onCrackMysteryCapsule: () -> Unit,
     onCareAction: (CareAction) -> Unit,
@@ -168,6 +181,11 @@ fun RolloShopScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when (section) {
+                    ShopSection.UPGRADES -> TrainingSection(
+                        keeper = keeper,
+                        training = training,
+                        onTrain = onTrain
+                    )
                     ShopSection.JUICES -> JuiceLocker(
                         activeJuices = activeJuices,
                         coins = profile.coins,
@@ -239,37 +257,22 @@ private fun ShopSectionTabs(
     selected: ShopSection,
     onSelect: (ShopSection) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(end = 4.dp)
     ) {
-        ShopSection.entries.forEach { item ->
+        items(ShopSection.entries, key = { it.name }) { item ->
             val active = item == selected
-            val interaction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .pressScale(interaction, pressedScale = 0.97f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (active) {
-                            Brush.verticalGradient(
-                                listOf(GoldCoin.copy(alpha = 0.92f), GoldCoin.copy(alpha = 0.62f))
-                            )
-                        } else {
-                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                        }
+                        if (active) GoldCoin.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.07f)
                     )
-                    .clickable(
-                        interactionSource = interaction,
-                        indication = null
-                    ) { onSelect(item) }
+                    .clickable { onSelect(item) }
                     .testTag("shop_tab_${item.name.lowercase()}")
-                    .padding(vertical = 9.dp),
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -279,6 +282,149 @@ private fun ShopSectionTabs(
                     color = if (active) Color(0xFF120B26) else TextSecondary,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainingSection(
+    keeper: KeeperProgress,
+    training: TrainingLevels,
+    onTrain: (TrainingTrack) -> Unit
+) {
+    val available = keeper.skillPointsAvailable(training)
+
+    GameSectionHeader(
+        eyebrow = "Keeper training",
+        title = "Upgrades",
+        accent = GoldCoin,
+        trailing = { MetaPill(text = "$available skill points", accent = GoldCoin, filled = available > 0) }
+    )
+    Text(
+        text = "Every run pays XP for distance, coins and dodged obstacles. Each keeper level grants one skill point, and each training level spends one on every Puffle.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = TextSecondary
+    )
+
+    GamePanel(accent = GoldCoin.copy(alpha = 0.45f), padding = 13.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                MicroLabel("Keeper level", color = GoldCoin)
+                Text(
+                    text = "Level ${keeper.level}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = TextPrimary
+                )
+                TrackBar(progress = keeper.levelProgress, accent = GoldCoin, height = 7.dp)
+                MicroLabel(
+                    text = "${keeper.xpIntoLevel}/${keeper.xpForNextLevel} XP to Lv ${keeper.level + 1}",
+                    color = TextSecondary
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "$available",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = if (available > 0) GoldCoin else TextSecondary
+                )
+                MicroLabel("Skill points", color = TextSecondary)
+            }
+        }
+    }
+
+    TrainingTrack.entries.forEach { track ->
+        val level = training.levelOf(track)
+        val maxed = training.isMaxed(track)
+        val accent = gameHex(track.accentHex)
+        val canTrain = !maxed && available > 0
+        GamePanel(accent = if (level > 0) accent else null, padding = 12.dp) {
+            Row(
+                modifier = Modifier.testTag("training_${track.name.lowercase()}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent.copy(alpha = 0.20f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = when (track) {
+                            TrainingTrack.SPEED -> Icons.Filled.Bolt
+                            TrainingTrack.JUMP -> Icons.Filled.ArrowUpward
+                            TrainingTrack.LUCK -> Icons.Filled.Star
+                            TrainingTrack.COIN_BONUS -> Icons.Filled.Toll
+                        },
+                        contentDescription = track.label,
+                        tint = accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = track.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                        MicroLabel(
+                            text = "Lv $level/${track.maxLevel}",
+                            color = if (maxed) MintGlow else TextSecondary
+                        )
+                    }
+                    TrackBar(
+                        progress = level.toFloat() / track.maxLevel.toFloat(),
+                        accent = accent,
+                        height = 4.dp
+                    )
+                    Text(
+                        text = if (maxed) "Fully trained" else track.effectLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            when {
+                                maxed -> MintGlow.copy(alpha = 0.16f)
+                                canTrain -> accent.copy(alpha = 0.90f)
+                                else -> Color.White.copy(alpha = 0.06f)
+                            }
+                        )
+                        .clickable(enabled = canTrain) { onTrain(track) }
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                        .testTag("train_${track.name.lowercase()}_button"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = when {
+                            maxed -> "MAX"
+                            canTrain -> "Train · 1 SP"
+                            else -> "No SP"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            maxed -> MintGlow
+                            canTrain -> Color(0xFF120B26)
+                            else -> TextSecondary.copy(alpha = 0.7f)
+                        },
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

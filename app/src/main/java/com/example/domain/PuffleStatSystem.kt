@@ -8,6 +8,8 @@ import com.example.data.model.PetAbility
 import com.example.data.model.PetRecord
 import com.example.data.model.PuffleRarity
 import com.example.data.model.PuffleStats
+import com.example.data.model.TrainingLevels
+import com.example.data.model.TrainingTrack
 import kotlin.math.roundToInt
 
 /**
@@ -106,13 +108,25 @@ object PuffleStatSystem {
         )
     }
 
-    fun statsFor(pet: PetRecord): PuffleStats = statsForSpecies(
+    fun statsFor(
+        pet: PetRecord,
+        training: TrainingLevels = TrainingLevels()
+    ): PuffleStats = statsForSpecies(
         species = GameCatalog.getSpecies(pet.speciesId),
         rarity = rarityOf(pet)
     ).plus(finishBonus(pet.finishEnum))
         .plus(abilityBonus(pet.abilityEnums))
         .plus(mutationBonus(pet.physicalMutations.size, pet.rareMutationId != null))
         .plus(lineageBonus(pet.lineageEnum))
+        .plus(trainingBonus(training))
+
+    /** Keeper training raises every Puffle, so it is added after the pet's own bonuses. */
+    private fun trainingBonus(training: TrainingLevels): Bonus = Bonus(
+        speed = training.levelOf(TrainingTrack.SPEED) * TrainingTrack.SPEED.perLevel,
+        jump = training.levelOf(TrainingTrack.JUMP) * TrainingTrack.JUMP.perLevel,
+        luck = training.levelOf(TrainingTrack.LUCK) * TrainingTrack.LUCK.perLevel,
+        coinBonus = training.levelOf(TrainingTrack.COIN_BONUS) * TrainingTrack.COIN_BONUS.perLevel
+    )
 
     private data class Bonus(
         val speed: Int = 0,

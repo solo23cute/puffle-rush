@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storefront
@@ -37,6 +41,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -84,6 +89,8 @@ import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
 import com.example.ui.model.PuffleState
 import com.example.data.local.RolloProgress
+import com.example.data.model.KeeperLevels
+import com.example.data.model.KeeperProgress
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.UserProfile
 import com.example.domain.DailyChallenge
@@ -100,6 +107,7 @@ import com.example.ui.PuffleTab
 import com.example.ui.components.BurstStyle
 import com.example.ui.components.GamePanel
 import com.example.ui.components.GamePrimaryButton
+import com.example.ui.components.MicroLabel
 import com.example.ui.components.ParticleBus
 import com.example.ui.components.PuffleAvatarCanvas
 import com.example.ui.components.biomeAccent
@@ -121,6 +129,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private enum class RunnerState { READY, RUNNING, FINISHED }
+
+private const val MAX_HEALTH = 100
 
 /** Between-run destinations: the lobby, the world map and the shop are each their own page. */
 private enum class HubPage { HOME, WORLDS, BESTIARY, SHOP }
@@ -265,10 +275,15 @@ fun RolloRushScreen(
     val hasPrism = hasAbilityPrism || juicePrism
 
     val petWellCaredFor = puffleState.hunger >= 50L && puffleState.hygiene >= 50L && puffleState.happiness >= 50L
-    val petStats = remember(activePet) { PuffleStatSystem.statsFor(activePet) }
 
     var runnerState by remember { mutableStateOf(RunnerState.READY) }
     var hubPage by remember { mutableStateOf(HubPage.HOME) }
+    var health by remember { mutableIntStateOf(MAX_HEALTH) }
+    var invulnTimer by remember { mutableFloatStateOf(0f) }
+    var hazardsDodged by remember { mutableIntStateOf(0) }
+    var runXpGained by remember { mutableLongStateOf(0L) }
+    var keeperLevelAtStart by remember { mutableIntStateOf(1) }
+    var isPaused by remember { mutableStateOf(false) }
     var stageLevelNumber by remember(currentLevel.levelNumber) { mutableIntStateOf(currentLevel.levelNumber) }
     var endlessLap by remember { mutableIntStateOf(1) }
     var levelStartMeters by remember(currentLevel.levelNumber) { mutableLongStateOf(0L) }
@@ -317,6 +332,11 @@ fun RolloRushScreen(
     var bestDistance by remember { mutableLongStateOf(progressStore.bestDistanceMeters) }
     var careerBestScore by remember { mutableLongStateOf(progressStore.bestScore) }
     var totalRuns by remember { mutableIntStateOf(progressStore.totalRuns) }
+    var training by remember { mutableStateOf(progressStore.trainingLevels()) }
+    var keeperXp by remember { mutableLongStateOf(progressStore.keeperXp) }
+    val keeper = remember(keeperXp) { KeeperProgress(keeperXp) }
+    val skillPoints = remember(keeper, training) { keeper.skillPointsAvailable(training) }
+    val petStats = remember(activePet, training) { PuffleStatSystem.statsFor(activePet, training) }
     val todayDay = remember { DailyChallenge.todayDay() }
     val todayModifier = remember { DailyModifier.forDay(todayDay) }
     var dailyDone by remember { mutableStateOf(progressStore.dailyDoneOn(todayDay)) }
@@ -387,6 +407,12 @@ fun RolloRushScreen(
 
     fun resetAndStart() {
         runnerState = RunnerState.RUNNING
+        health = MAX_HEALTH
+        isPaused = false
+        invulnTimer = 0f
+        hazardsDodged = 0
+        runXpGained = 0L
+        keeperLevelAtStart = keeper.level
         stageLevelNumber = currentLevel.levelNumber
         endlessLap = 1
         levelStartMeters = 0L
@@ -445,6 +471,14 @@ fun RolloRushScreen(
         } else {
             SoundEngine.play(SoundEffect.UI_CANCEL)
         }
+        val xpGain = KeeperLevels.xpForRun(
+            coinsCollected = coinsCollected.coerceAtLeast(12L),
+            distanceMeters = distanceMeters,
+            hazardsDodged = hazardsDodged
+        )
+        keeperXp = progressStore.addKeeperXp(xpGain)
+        runXpGained = xpGain
+
         onRunCompleted(
             activePet,
             score,
@@ -492,7 +526,7 @@ fun RolloRushScreen(
     }
 
     fun triggerJump() {
-        if (runnerState != RunnerState.RUNNING) return
+        if (runnerState != RunnerState.RUNNING || isPaused) return
         val prismJumpBoost = if (PowerJuice.PRISM_STAR in latestJuices) 1.15f else 1.0f
         val jumpPower = prismJumpBoost * PowerUpEffects.jumpMultiplier(powerTimers) *
             (if (hasAirAce) 1.15f else 1f) * StatEffects.jumpMultiplier(petStats)
@@ -517,7 +551,7 @@ fun RolloRushScreen(
     }
 
     fun triggerDash() {
-        if (runnerState != RunnerState.RUNNING) return
+        if (runnerState != RunnerState.RUNNING || isPaused) return
         if (dashCooldown > 0f && bonusRolls <= 0) return
         if (dashCooldown > 0f && bonusRolls > 0) {
             bonusRolls--
@@ -590,6 +624,7 @@ fun RolloRushScreen(
                 }
                 val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.045f)
                 lastNanos = nanos
+                if (isPaused) return@withFrameNanos
 
                 val juicesNow = latestJuices
                 val turboNow = hasAbilityTurbo || (PowerJuice.TURBO_BERRY in juicesNow)
@@ -599,6 +634,7 @@ fun RolloRushScreen(
 
                 // Timed Power-Up buffs tick down every frame and feed the physics below
                 powerTimers = powerTimers.tick(dt)
+                if (invulnTimer > 0f) invulnTimer = (invulnTimer - dt).coerceAtLeast(0f)
                 val starShieldActive = PowerUpEffects.isInvincible(powerTimers)
                 val coinMagnet = PowerUpEffects.coinMagnetProfile(powerTimers)
                 val gravityBuff = PowerUpEffects.gravityMultiplier(powerTimers)
@@ -782,7 +818,8 @@ fun RolloRushScreen(
 
                 // Spawn Milestone Mystery Pet Capsule!
                 if (distanceMeters >= nextMilestoneMeters) {
-                    nextMilestoneMeters += 160L
+                    // Luck brings mystery capsules around more often.
+                    nextMilestoneMeters += (160L - petStats.luck / 8L).coerceIn(110L, 160L)
                     pickups.add(
                         RolloPickup(
                             x = 1.12f,
@@ -1021,14 +1058,19 @@ fun RolloRushScreen(
                     }
                 }
 
-                // Move & Collide Obstacles: hitting ANY obstacle ends the run and loses points!
+                // Move & Collide Obstacles: hits cost health; at zero health the run ends and loses points!
                 for (i in hazards.indices.reversed()) {
                     val h = hazards[i]
                     h.x -= speed * dt
-                    if (!h.smashed && abs(h.x - playerX) < 0.052f && playerNormY < h.height) {
-                        if (starShieldActive) {
-                            // Star Shield invincibility: plow straight through the obstacle
+                    if (!h.smashed && invulnTimer <= 0f && abs(h.x - playerX) < 0.052f && playerNormY < h.height) {
+                        if (starShieldActive || shieldReady) {
+                            // Star Shield / bubble: plow straight through the obstacle
                             h.smashed = true
+                            if (!starShieldActive) {
+                                shieldReady = false
+                                shieldRecharge = 0f
+                            }
+                            invulnTimer = 0.9f
                             val smashBonus = awardScore(PowerUpEffects.INVINCIBLE_SMASH_SCORE)
                             awardCoins(2L)
                             feverCharge = (feverCharge + 0.08f).coerceAtMost(1f)
@@ -1037,17 +1079,27 @@ fun RolloRushScreen(
                             addCallout("STAR SHIELD SMASH! +$smashBonus", Color(0xFF22D3EE), 0.26f, 0.56f)
                             statusBanner = "STAR SHIELD! Obstacle smashed — keep rolling!"
                         } else {
-                            val lostPts = (score * 0.25f).toLong().coerceAtLeast(50L)
-                            score = (score - lostPts).coerceAtLeast(0L)
-                            lastLostPoints = lostPts
+                            val damage = if (h.isCrate) 40 else 25
+                            health = (health - damage).coerceAtLeast(0)
+                            h.smashed = true
+                            invulnTimer = 1.25f
+                            rollMomentum = (rollMomentum - 0.22f).coerceAtLeast(1f)
                             ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.24f, 0.68f)
-                            addCallout("HIT! -${lostPts} PTS", CoralPop, 0.26f, 0.56f)
-                            statusBanner = "HIT OBSTACLE! -${lostPts} pts • Game Over!"
+                            addCallout("-$damage HP", CoralPop, 0.26f, 0.56f)
                             hapticTap()
-                            finishAndSaveRun(victoryBank = false)
-                            break
+                            if (health <= 0) {
+                                val lostPts = (score * 0.25f).toLong().coerceAtLeast(50L)
+                                score = (score - lostPts).coerceAtLeast(0L)
+                                lastLostPoints = lostPts
+                                statusBanner = "OUT OF HEALTH! -${lostPts} pts • Run over"
+                                finishAndSaveRun(victoryBank = false)
+                                break
+                            } else {
+                                statusBanner = "HIT! -$damage HP • $health health left"
+                            }
                         }
                     }
+                    if (h.x < -0.15f && !h.smashed) hazardsDodged++
                     if (h.smashed || h.x < -0.15f) {
                         hazards.removeAt(i)
                     }
@@ -1076,6 +1128,9 @@ fun RolloRushScreen(
                 bestDistanceMeters = bestDistance,
                 bestScore = careerBestScore,
                 totalRuns = totalRuns,
+                keeperLevel = keeper.level,
+                skillPoints = skillPoints,
+                training = training,
                 selectedTrail = selectedTrail,
                 dailyModifier = todayModifier,
                 dailyDone = dailyDone,
@@ -1137,6 +1192,15 @@ fun RolloRushScreen(
                 activeJuices = activeJuices,
                 selectedTrail = selectedTrail,
                 bestDistanceMeters = bestDistance,
+                training = training,
+                keeper = keeper,
+                onTrain = { track ->
+                    if (skillPoints > 0 && !training.isMaxed(track)) {
+                        training = training.upgraded(track)
+                        progressStore.saveTrainingLevels(training)
+                        SoundEngine.play(SoundEffect.UI_CONFIRM)
+                    }
+                },
                 onTogglePowerJuice = onTogglePowerJuice,
                 onSelectTrail = { selectedTrail = it },
                 onCrackMysteryCapsule = onCrackMysteryCapsule,
@@ -1188,6 +1252,58 @@ fun RolloRushScreen(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
+                IconButton(
+                    onClick = {
+                        isPaused = !isPaused
+                        SoundEngine.play(SoundEffect.UI_CLICK)
+                    },
+                    modifier = Modifier.size(34.dp).testTag("run_pause_button")
+                ) {
+                    Icon(
+                        imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                        contentDescription = if (isPaused) "Resume run" else "Pause run",
+                        tint = CyanPulse,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Health: obstacles now wound instead of ending the run outright
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag("rollo_health_bar"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = null,
+                    tint = if (health > 35) CoralPop else Color(0xFFFF3B30),
+                    modifier = Modifier.size(14.dp)
+                )
+                LinearProgressIndicator(
+                    progress = { health.toFloat() / MAX_HEALTH.toFloat() },
+                    color = when {
+                        health > 60 -> MintGlow
+                        health > 30 -> GoldCoin
+                        else -> CoralPop
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+                Text(
+                    text = "$health/$MAX_HEALTH",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        health > 60 -> MintGlow
+                        health > 30 -> GoldCoin
+                        else -> CoralPop
+                    }
+                )
             }
 
             // Live Fever + Endless End-of-Level Bounce Gate Tracker during Run
@@ -1660,7 +1776,10 @@ fun RolloRushScreen(
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(playerPxX.roundToInt(), playerPxY.roundToInt()) }
-                        .size(puffleSizeDp),
+                        .size(puffleSizeDp)
+                        .alpha(
+                            if (invulnTimer > 0f && (invulnTimer * 12f).toInt() % 2 == 0) 0.35f else 1f
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (shieldReady || feverTimer > 0f || isPowerInvincible || (isHoldingDive && rollMomentum > 1.3f)) {
@@ -1716,6 +1835,62 @@ fun RolloRushScreen(
                     )
                 }
 
+                if (isPaused && runnerState == RunnerState.RUNNING) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.66f), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .padding(18.dp)
+                                .widthIn(max = 320.dp)
+                                .fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MicroLabel("Rollo Rush", color = CyanPulse)
+                            Text(
+                                text = "Paused",
+                                style = MaterialTheme.typography.displaySmall,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "${distanceMeters}m · $score pts · $health/$MAX_HEALTH health",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextSecondary
+                            )
+                            GamePrimaryButton(
+                                text = "Resume",
+                                onClick = {
+                                    isPaused = false
+                                    SoundEngine.play(SoundEffect.UI_CONFIRM)
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("resume_run_button"),
+                                height = 50.dp
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        isPaused = false
+                                        finishAndSaveRun(victoryBank = false)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .testTag("end_run_button")
+                            ) {
+                                Text(
+                                    text = "End run",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CoralPop
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (runnerState == RunnerState.FINISHED) {
                     Box(
                         modifier = Modifier
@@ -1733,10 +1908,35 @@ fun RolloRushScreen(
                         ) {
                             lastRunSummary?.let { RolloRunSummaryCard(it) }
 
+                            GamePanel(accent = GoldCoin.copy(alpha = 0.45f), padding = 12.dp) {
+                                Text(
+                                    text = if (keeper.level > keeperLevelAtStart) {
+                                        "Keeper XP +$runXpGained · Level up! Lv ${keeper.level}"
+                                    } else {
+                                        "Keeper XP +$runXpGained · Lv ${keeper.level} (${keeper.xpIntoLevel}/${keeper.xpForNextLevel})"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (keeper.level > keeperLevelAtStart) GoldCoin else TextSecondary
+                                )
+                                if (keeper.level > keeperLevelAtStart) {
+                                    Text(
+                                        text = "+${keeper.level - keeperLevelAtStart} skill point • spend it in Shop → Training",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MintGlow
+                                    )
+                                }
+                                Text(
+                                    text = "$hazardsDodged obstacles dodged",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+
                             GamePanel(accent = CoralPop.copy(alpha = 0.45f), padding = 12.dp) {
                                 if (lastLostPoints > 0L) {
                                     Text(
-                                        text = "Obstacle hit · -$lastLostPoints pts",
+                                        text = "Knocked out · -$lastLostPoints pts",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = CoralPop

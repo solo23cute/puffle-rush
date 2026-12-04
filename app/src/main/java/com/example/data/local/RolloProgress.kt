@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.SharedPreferences
+import com.example.data.model.TrainingLevels
 
 /**
  * Offline-first career and comfort state for Rollo Rush: lifetime records, today's
@@ -26,6 +27,11 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_TIPS_SEEN = "tips_seen"
+        const val KEY_KEEPER_XP = "keeper_xp"
+        const val KEY_TRAIN_SPEED = "train_speed"
+        const val KEY_TRAIN_JUMP = "train_jump"
+        const val KEY_TRAIN_LUCK = "train_luck"
+        const val KEY_TRAIN_COIN = "train_coin"
     }
 
     val bestDistanceMeters: Long
@@ -88,4 +94,30 @@ class RolloProgress(private val preferences: SharedPreferences) {
         set(value) {
             preferences.edit().putBoolean(KEY_TIPS_SEEN, value).apply()
         }
+
+    /** Lifetime keeper XP; levels and skill points are derived from it, never stored twice. */
+    val keeperXp: Long
+        get() = preferences.getLong(KEY_KEEPER_XP, 0L)
+
+    fun addKeeperXp(gain: Long): Long {
+        val next = (keeperXp + gain.coerceAtLeast(0L)).coerceIn(0L, 100_000_000L)
+        preferences.edit().putLong(KEY_KEEPER_XP, next).apply()
+        return next
+    }
+
+    fun trainingLevels(): TrainingLevels = TrainingLevels(
+        speed = preferences.getInt(KEY_TRAIN_SPEED, 0),
+        jump = preferences.getInt(KEY_TRAIN_JUMP, 0),
+        luck = preferences.getInt(KEY_TRAIN_LUCK, 0),
+        coinBonus = preferences.getInt(KEY_TRAIN_COIN, 0)
+    )
+
+    fun saveTrainingLevels(levels: TrainingLevels) {
+        preferences.edit()
+            .putInt(KEY_TRAIN_SPEED, levels.speed)
+            .putInt(KEY_TRAIN_JUMP, levels.jump)
+            .putInt(KEY_TRAIN_LUCK, levels.luck)
+            .putInt(KEY_TRAIN_COIN, levels.coinBonus)
+            .apply()
+    }
 }
