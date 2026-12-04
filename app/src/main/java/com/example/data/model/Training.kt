@@ -14,7 +14,8 @@ enum class TrainingTrack(
     SPEED("Speed", "+2 speed per level", "#38BDF8", maxLevel = 12, perLevel = 2),
     JUMP("Jump", "+2 jump per level", "#34D399", maxLevel = 12, perLevel = 2),
     LUCK("Luck", "+2 luck per level", "#FACC15", maxLevel = 12, perLevel = 2),
-    COIN_BONUS("Coin bonus", "+5% coins per level", "#FB7185", maxLevel = 12, perLevel = 5);
+    COIN_BONUS("Coin bonus", "+5% coins per level", "#FB7185", maxLevel = 12, perLevel = 5),
+    MAGNET("Magnet", "+4 magnet range per level", "#22D3EE", maxLevel = 12, perLevel = 4);
 
     companion object {
         fun fromName(raw: String?): TrainingTrack? = entries.firstOrNull { it.name == raw }
@@ -26,13 +27,15 @@ data class TrainingLevels(
     val speed: Int = 0,
     val jump: Int = 0,
     val luck: Int = 0,
-    val coinBonus: Int = 0
+    val coinBonus: Int = 0,
+    val magnet: Int = 0
 ) {
     fun levelOf(track: TrainingTrack): Int = when (track) {
         TrainingTrack.SPEED -> speed
         TrainingTrack.JUMP -> jump
         TrainingTrack.LUCK -> luck
         TrainingTrack.COIN_BONUS -> coinBonus
+        TrainingTrack.MAGNET -> magnet
     }.coerceIn(0, track.maxLevel)
 
     fun withLevel(track: TrainingTrack, level: Int): TrainingLevels {
@@ -42,6 +45,7 @@ data class TrainingLevels(
             TrainingTrack.JUMP -> copy(jump = safe)
             TrainingTrack.LUCK -> copy(luck = safe)
             TrainingTrack.COIN_BONUS -> copy(coinBonus = safe)
+            TrainingTrack.MAGNET -> copy(magnet = safe)
         }
     }
 
@@ -49,7 +53,7 @@ data class TrainingLevels(
 
     fun isMaxed(track: TrainingTrack): Boolean = levelOf(track) >= track.maxLevel
 
-    val totalLevels: Int get() = speed + jump + luck + coinBonus
+    val totalLevels: Int get() = speed + jump + luck + coinBonus + magnet
 
     val maxTotalLevels: Int get() = TrainingTrack.entries.sumOf { it.maxLevel }
 }

@@ -32,6 +32,7 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_TRAIN_JUMP = "train_jump"
         const val KEY_TRAIN_LUCK = "train_luck"
         const val KEY_TRAIN_COIN = "train_coin"
+        const val KEY_TRAIN_MAGNET = "train_magnet"
     }
 
     val bestDistanceMeters: Long
@@ -109,7 +110,8 @@ class RolloProgress(private val preferences: SharedPreferences) {
         speed = preferences.getInt(KEY_TRAIN_SPEED, 0),
         jump = preferences.getInt(KEY_TRAIN_JUMP, 0),
         luck = preferences.getInt(KEY_TRAIN_LUCK, 0),
-        coinBonus = preferences.getInt(KEY_TRAIN_COIN, 0)
+        coinBonus = preferences.getInt(KEY_TRAIN_COIN, 0),
+        magnet = preferences.getInt(KEY_TRAIN_MAGNET, 0)
     )
 
     fun saveTrainingLevels(levels: TrainingLevels) {
@@ -118,6 +120,7 @@ class RolloProgress(private val preferences: SharedPreferences) {
             .putInt(KEY_TRAIN_JUMP, levels.jump)
             .putInt(KEY_TRAIN_LUCK, levels.luck)
             .putInt(KEY_TRAIN_COIN, levels.coinBonus)
+            .putInt(KEY_TRAIN_MAGNET, levels.magnet)
             .apply()
     }
 }

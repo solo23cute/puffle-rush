@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Egg
@@ -361,6 +362,7 @@ private fun TrainingSection(
                             TrainingTrack.JUMP -> Icons.Filled.ArrowUpward
                             TrainingTrack.LUCK -> Icons.Filled.Star
                             TrainingTrack.COIN_BONUS -> Icons.Filled.Toll
+                            TrainingTrack.MAGNET -> Icons.Filled.Explore
                         },
                         contentDescription = track.label,
                         tint = accent,

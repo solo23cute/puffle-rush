@@ -575,7 +575,8 @@ fun RolloRushScreen(
         val prismJumpBoost = if (PowerJuice.PRISM_STAR in latestJuices) 1.15f else 1.0f
         val jumpPower = prismJumpBoost * PowerUpEffects.jumpMultiplier(powerTimers) *
             (if (hasAirAce) 1.15f else 1f) * StatEffects.jumpMultiplier(petStats)
-        val maxJumps = if (hasDoubleBounce) 2 else 1
+        // Double jump is on from the start; the Double Bounce ability adds a third hop.
+        val maxJumps = if (hasDoubleBounce) 3 else 2
         if (playerNormY <= 8f) {
             playerVelY = (780f + (rollMomentum - 1f) * 145f) * jumpPower
             jumpsUsed = 1
@@ -2118,7 +2119,7 @@ fun RolloRushScreen(
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.weight(1f).height(54.dp).testTag("rollo_jump_button")
                 ) {
-                    Text(if (hasDoubleBounce) "JUMP x2" else "JUMP", style = MaterialTheme.typography.titleSmall)
+                    Text(if (hasDoubleBounce) "JUMP x3" else "JUMP x2", style = MaterialTheme.typography.titleSmall)
                 }
 
                 Button(

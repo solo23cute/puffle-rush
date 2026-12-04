@@ -125,7 +125,8 @@ object PuffleStatSystem {
         speed = training.levelOf(TrainingTrack.SPEED) * TrainingTrack.SPEED.perLevel,
         jump = training.levelOf(TrainingTrack.JUMP) * TrainingTrack.JUMP.perLevel,
         luck = training.levelOf(TrainingTrack.LUCK) * TrainingTrack.LUCK.perLevel,
-        coinBonus = training.levelOf(TrainingTrack.COIN_BONUS) * TrainingTrack.COIN_BONUS.perLevel
+        coinBonus = training.levelOf(TrainingTrack.COIN_BONUS) * TrainingTrack.COIN_BONUS.perLevel,
+        magnetStrength = training.levelOf(TrainingTrack.MAGNET) * TrainingTrack.MAGNET.perLevel
     )
 
     private data class Bonus(

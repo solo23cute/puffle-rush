@@ -7,6 +7,7 @@ import com.example.data.model.PetRecord
 import com.example.data.model.TrainingLevels
 import com.example.data.model.TrainingTrack
 import com.example.domain.PuffleStatSystem
+import com.example.domain.StatEffects
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,15 +71,17 @@ class KeeperProgressionTest {
         val base = PuffleStatSystem.statsFor(pet)
         val trained = PuffleStatSystem.statsFor(
             pet,
-            TrainingLevels(speed = 3, jump = 2, luck = 1, coinBonus = 2)
+            TrainingLevels(speed = 3, jump = 2, luck = 1, coinBonus = 2, magnet = 3)
         )
 
         assertEquals(base.speed + 6, trained.speed)
         assertEquals(base.jump + 4, trained.jump)
         assertEquals(base.luck + 2, trained.luck)
         assertEquals(base.coinBonus + 10, trained.coinBonus)
+        assertEquals((base.magnetStrength + 12).coerceAtMost(100), trained.magnetStrength)
         assertEquals(base.defense, trained.defense)
         assertTrue(trained.power > base.power)
+        assertTrue(StatEffects.magnetRangeMultiplier(trained) > StatEffects.magnetRangeMultiplier(base))
     }
 
     @Test
