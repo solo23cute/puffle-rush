@@ -130,6 +130,7 @@ private enum class CellKind(
     LOG(Obstacle3D.LOG),
     SPIKE(Obstacle3D.SPIKE),
     BOULDER(Obstacle3D.BOULDER),
+    CRATE(Obstacle3D.CRATE),
     BOSS_ORB,
     BOSS_SHOT,
     POWER_MAGNET(power = Power3D.MAGNET),
@@ -470,7 +471,7 @@ fun Rollo3DRunScreen(
                     repeat(count) { blocked.add(Random.nextInt(-1, 2)) }
                     val obstacles = CellKind.entries.filter { it.obstacle != null }
                     blocked.forEach { lane ->
-                        val kind = obstacles.random()
+                        val kind = if (Random.nextFloat() < 0.25f) CellKind.CRATE else obstacles.random()
                         cells.add(Cell(kind, lane, z, y = 0.62f))
                     }
                 }
@@ -493,10 +494,24 @@ fun Rollo3DRunScreen(
 
         playerX += (RunnerLanes.x(playerLane) - playerX) * (dt * 12f).coerceAtMost(1f)
 
+        val prevY = playerY
+        var support = 0f
+        for (cell in cells) {
+            val obstacle = cell.kind.obstacle ?: continue
+            if (cell.lane != playerLane) continue
+            val z = cell.worldZ - distance
+            if (kotlin.math.abs(z) > 0.75f) continue
+            val top = obstacle.height
+            if (prevY >= top - 0.06f) support = maxOf(support, top)
+        }
         velY -= GRAVITY_3D * dt
         playerY += velY * dt
-        if (playerY <= 0f) {
-            playerY = 0f
+        if (playerY <= support) {
+            if (prevY - support > 0.22f) {
+                puff = 1f
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            playerY = support
             velY = 0f
             jumpsLeft = 1
             if (slamPending) {
@@ -651,7 +666,7 @@ fun Rollo3DRunScreen(
                 !cell.resolved &&
                     cell.lane == playerLane &&
                     abs(z) < 0.95f &&
-                    playerY < obstacle.height -> {
+                    playerY < obstacle.height - 0.06f -> {
                     cell.resolved = true
                     if (dashTimer > 0f) {
                         coins += 2L
@@ -665,6 +680,11 @@ fun Rollo3DRunScreen(
                         SoundEngine.play(SoundEffect.ABILITY_CRYSTAL_SPEAR)
                         status = "SHIELD BLOCKED"
                         statusTimer = 1.6f
+                    } else if (obstacle.damage <= 0) {
+                        puff = 1f
+                        status = "CRATE HOP"
+                        statusTimer = 1.2f
+                        SoundEngine.play(SoundEffect.UI_CLICK)
                     } else {
                         health = (health - obstacle.damage).coerceAtLeast(0)
                         invuln = 0.95f
@@ -922,6 +942,7 @@ fun Rollo3DRunScreen(
                 when (cell.kind) {
                     CellKind.ROCK -> addBox(cx, z, 0.75f, 0.55f, 0.7f, Color(0xFF94A3B8), Color(0xFF64748B), Color(0xFF7C8A9C), baseY, objectFaces)
                     CellKind.LOG -> addBox(cx, z, 1.55f, 0.52f, 0.55f, Color(0xFFC08552), Color(0xFF8B5E3C), Color(0xFF9C6B45), baseY, objectFaces)
+                    CellKind.CRATE -> addBox(cx, z, 0.95f, 1.15f, 0.95f, Color(0xFFFDE047), Color(0xFFCA8A04), Color(0xFFEAB308), baseY, objectFaces)
                     CellKind.SPIKE -> {
                         val apex = Vec3(cx, baseY + 0.82f, z)
                         val left = Vec3(cx - 0.35f, baseY, z - 0.35f)
