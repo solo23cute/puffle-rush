@@ -209,6 +209,18 @@ private enum class HazardKind(val damage: Int, val width: Float, val height: Flo
     }
 }
 
+/** Deliberate coin shapes instead of random scatter: readable lines, arcs and high lanes. */
+private enum class CoinPattern { GROUND_ROW, JUMP_ARC, HIGH_LINE }
+
+private fun coinPatternPoints(pattern: CoinPattern): List<Pair<Float, Float>> = when (pattern) {
+    CoinPattern.GROUND_ROW -> List(6) { index -> 1.08f + index * 0.062f to 16f }
+    CoinPattern.JUMP_ARC -> List(7) { index ->
+        val progress = index / 6f
+        1.08f + index * 0.058f to (18f + sin(progress * PI).toFloat() * 128f)
+    }
+    CoinPattern.HIGH_LINE -> List(5) { index -> 1.08f + index * 0.060f to 104f }
+}
+
 private data class RolloHazard(
     var x: Float,
     var kind: HazardKind,
@@ -922,9 +934,15 @@ fun RolloRushScreen(
                             pickups.add(RolloPickup(1.08f, arcHeight + 18f, PickupKind.HAPPY_STAR))
                         }
                         else -> {
-                            for (k in 0..2) {
-                                val kind = if (k == 1 && Random.nextFloat() < 0.34f) PickupKind.STAR_GEM else PickupKind.COIN
-                                pickups.add(RolloPickup(1.08f + k * 0.068f, arcHeight + (k % 2) * 26f, kind))
+                            val pattern = CoinPattern.entries.random()
+                            coinPatternPoints(pattern).forEachIndexed { index, point ->
+                                val (px, py) = point
+                                val kind = if (index == 2 && Random.nextFloat() < 0.22f) {
+                                    PickupKind.STAR_GEM
+                                } else {
+                                    PickupKind.COIN
+                                }
+                                pickups.add(RolloPickup(px, py, kind))
                             }
                         }
                     }
