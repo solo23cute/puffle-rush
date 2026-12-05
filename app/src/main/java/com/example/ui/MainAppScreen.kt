@@ -56,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,7 +130,7 @@ fun MainAppScreen(
     // The runner is the game; the other three features live inside the Shop you enter from it.
     var shopOpen by remember { mutableStateOf(false) }
     var currentBiome by remember { mutableStateOf(HollowBiome.LOLLIPOP_MEADOWS) }
-    var currentLevelNumber by remember { mutableStateOf(1) }
+    var currentLevelNumber by rememberSaveable { mutableStateOf(1) }
     var clearedLevels by remember { mutableStateOf(setOf<Int>()) }
     var activePowerJuices by remember { mutableStateOf(setOf(PowerJuice.TURBO_BERRY)) }
     var currentSeason by remember { mutableStateOf(HollowSeason.SPRING_FROSTING) }

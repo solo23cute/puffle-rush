@@ -453,6 +453,10 @@ internal fun RolloRunSummaryCard(summary: RolloRunSummary) {
                 RunSummaryStat("Coins", "+${summary.coinsCollected}", MintGlow, Modifier.weight(1f))
                 RunSummaryStat("Capsules", "${summary.capsulesCaught}", VioletPrism, Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RunSummaryStat("Near misses", "${summary.nearMisses}", MintGlow, Modifier.weight(1f))
+                RunSummaryStat("Best combo", "${summary.bestCombo}x", GoldCoin, Modifier.weight(1f))
+            }
 
             Text(
                 if (summary.isNewBestDistance) {
@@ -503,6 +507,7 @@ internal fun RolloCareerStrip(
     totalRuns: Int,
     dailyModifier: DailyModifier,
     dailyDone: Boolean,
+    dailyStreak: Int = 0,
     reduceMotion: Boolean,
     hapticsEnabled: Boolean,
     tipsSeen: Boolean,
@@ -568,6 +573,15 @@ internal fun RolloCareerStrip(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("rollo_daily_challenge")
                 )
+                if (dailyStreak > 1) {
+                    Text(
+                        "$dailyStreak-day streak",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MintGlow,
+                        modifier = Modifier.testTag("rollo_daily_streak")
+                    )
+                }
             }
 
             Row(

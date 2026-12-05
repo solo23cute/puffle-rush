@@ -22,11 +22,13 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_BEST_SCORE = "best_score"
         const val KEY_TOTAL_RUNS = "total_runs"
         const val KEY_DAILY_DONE_DAY = "daily_done_day"
+        const val KEY_DAILY_STREAK = "daily_streak"
         const val MIN_DAILY_DISTANCE_METERS = 1L
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_TIPS_SEEN = "tips_seen"
         const val KEY_RUN_SNAPSHOT = "run_snapshot"
+        const val KEY_LEVEL_BEST_PREFIX = "level_best_"
     }
 
     val bestDistanceMeters: Long
@@ -62,13 +64,37 @@ class RolloProgress(private val preferences: SharedPreferences) {
     fun dailyDoneOn(day: Long): Boolean =
         preferences.getLong(KEY_DAILY_DONE_DAY, Long.MIN_VALUE) == day
 
+    val dailyStreak: Int
+        get() = preferences.getInt(KEY_DAILY_STREAK, 0)
+
+    fun bestDistanceForLevel(levelNumber: Int): Long =
+        preferences.getLong(KEY_LEVEL_BEST_PREFIX + levelNumber, 0L)
+
+    /** Folds a run into that level's record and returns the (possibly new) best. */
+    fun recordLevelBest(levelNumber: Int, distanceMeters: Long): Long {
+        val best = maxOf(bestDistanceForLevel(levelNumber), distanceMeters)
+        preferences.edit().putLong(KEY_LEVEL_BEST_PREFIX + levelNumber, best).apply()
+        return best
+    }
+
     /**
      * Clears today's daily challenge only after a run has actually covered ground, so backing
      * out at 0m (or an instant game over) does not consume the clear.
      */
+    /**
+     * Clears today's daily challenge only after a run has actually covered ground, so backing
+     * out at 0m (or an instant game over) does not consume the clear.
+     * Advances the consecutive-day streak when yesterday was also cleared; otherwise resets to 1.
+     * Idempotent within a day: a second call on the same day is a no-op.
+     */
     fun completeDailyIfEligible(day: Long, distanceMeters: Long): Boolean {
         if (distanceMeters < MIN_DAILY_DISTANCE_METERS) return false
-        preferences.edit().putLong(KEY_DAILY_DONE_DAY, day).apply()
+        if (dailyDoneOn(day)) return false
+        val newStreak = if (dailyDoneOn(day - 1)) dailyStreak + 1 else 1
+        preferences.edit()
+            .putLong(KEY_DAILY_DONE_DAY, day)
+            .putInt(KEY_DAILY_STREAK, newStreak)
+            .apply()
         return true
     }
 

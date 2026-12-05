@@ -37,12 +37,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.catalog.CreatureTraits
+import com.example.data.local.OfflineSave
+import com.example.data.local.OfflineSaveStore
 import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.HollowQuest
 import com.example.data.catalog.WardrobeSlot
@@ -71,20 +74,23 @@ import kotlinx.coroutines.launch
 
 /**
  * Fully local session for the downloadable build: no Firebase account or network needed.
- * Progress lives in memory for the session, and every feature (care, hatchery, breeding,
- * wardrobe, research, quests) works against the same in-memory profile the runner uses.
+ * Progress persists across restarts via OfflineSaveStore (coins, pets, eggs, cleared levels);
+ * every feature (care, hatchery, breeding, wardrobe, research, quests) works against the
+ * same persisted profile the runner uses.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RolloOfflineScreen(modifier: Modifier = Modifier) {
     val offlineUserId = "offline-keeper"
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val saved = remember { OfflineSaveStore.load(context) }
 
     // Local ids: Pets/Eggs normally get document ids from Firestore. Offline they must be unique
     // here or pet switching, hatching and breeding all collapse onto the same empty id.
-    var petSeq by remember { mutableIntStateOf(0) }
-    var eggSeq by remember { mutableIntStateOf(0) }
+    var petSeq by remember { mutableIntStateOf((saved?.pets?.size ?: 0) + 10) }
+    var eggSeq by remember { mutableIntStateOf((saved?.eggs?.size ?: 0) + 10) }
 
     fun nextPetId(): String = "offline-pet-${petSeq++}"
     fun nextEggId(): String = "offline-egg-${eggSeq++}"
@@ -101,7 +107,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
 
     var profile by remember {
         mutableStateOf(
-            UserProfile(
+            saved?.profile ?: UserProfile(
                 id = offlineUserId,
                 userId = offlineUserId,
                 displayName = "Offline Keeper",
@@ -113,20 +119,20 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
     }
     var pets by remember {
         mutableStateOf(
-            listOf(
+            saved?.pets ?: listOf(
                 localPet("frost_puffle", "Pip"),
                 localPet("coral_otter", "Ripple"),
                 localPet("prism_bunny", "Prism")
             )
         )
     }
-    var eggs by remember { mutableStateOf(listOf(localEgg("dragon_puff", EggType.WILD))) }
-    var activePetId by remember { mutableStateOf(pets.first().id) }
+    var eggs by remember { mutableStateOf(saved?.eggs ?: listOf(localEgg("dragon_puff", EggType.WILD))) }
+    var activePetId by remember { mutableStateOf(saved?.activePetId ?: pets.first().id) }
     var claimedQuests by remember { mutableStateOf(setOf<String>()) }
     var periodicActive by remember { mutableStateOf(true) }
 
-    var currentLevelNumber by remember { mutableIntStateOf(1) }
-    var clearedLevels by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var currentLevelNumber by remember { mutableIntStateOf(saved?.currentLevelNumber ?: 1) }
+    var clearedLevels by remember { mutableStateOf(saved?.clearedLevels ?: emptySet()) }
     var activeJuices by remember { mutableStateOf<Set<PowerJuice>>(emptySet()) }
     var currentBiome by remember { mutableStateOf(HollowBiome.LOLLIPOP_MEADOWS) }
     var currentSeason by remember { mutableStateOf(HollowSeason.SPRING_FROSTING) }
@@ -134,6 +140,21 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
 
     var shopOpen by remember { mutableStateOf(false) }
     var shopTab by remember { mutableStateOf(PuffleTab.SANCTUARY) }
+
+    // Persist the offline session so coins, pets, eggs and cleared levels survive a restart.
+    LaunchedEffect(profile, pets, eggs, clearedLevels, activePetId, currentLevelNumber) {
+        OfflineSaveStore.save(
+            context,
+            OfflineSave(
+                profile = profile,
+                pets = pets,
+                eggs = eggs,
+                clearedLevels = clearedLevels,
+                activePetId = activePetId,
+                currentLevelNumber = currentLevelNumber
+            )
+        )
+    }
 
     val activePet = pets.firstOrNull { it.id == activePetId } ?: pets.first()
     val currentLevel = GameCatalog.getLevel(currentLevelNumber)

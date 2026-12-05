@@ -120,6 +120,8 @@ internal data class RolloRunSummary(
     val score: Long,
     val coinsCollected: Long,
     val capsulesCaught: Int,
+    val nearMisses: Int = 0,
+    val bestCombo: Int = 0,
     val isNewBestDistance: Boolean,
     val bestDistanceMeters: Long
 )

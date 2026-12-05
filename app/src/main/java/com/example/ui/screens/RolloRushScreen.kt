@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -269,6 +270,7 @@ fun RolloRushScreen(
 
     // Signature Rollo Rush air-time, cloud-soar & perfect slide tracking
     var perfectCombo by remember { mutableIntStateOf(0) }
+    var bestComboThisRun by remember { mutableIntStateOf(0) }
     var nearMisses by remember { mutableIntStateOf(0) }
     var maxAirThisJump by remember { mutableFloatStateOf(0f) }
     var cloudSoarTriggeredThisJump by remember { mutableStateOf(false) }
@@ -299,6 +301,9 @@ fun RolloRushScreen(
 
     val stageLevel = remember(stageLevelNumber) { GameCatalog.getLevel(stageLevelNumber) }
     val currentZone = remember(stageLevel, endlessLap) { levelToZoneTheme(stageLevel, endlessLap) }
+    var levelBestDistance by remember(stageLevelNumber) {
+        mutableLongStateOf(progressStore.bestDistanceForLevel(stageLevelNumber))
+    }
 
     fun currentRunSnapshot(): RolloRunSnapshot = RolloRunSnapshot(
         petId = activePet.id,
@@ -425,6 +430,7 @@ fun RolloRushScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         if (runnerState == RunnerState.PAUSED) resumeRun()
     }
+    BackHandler(enabled = runnerState == RunnerState.RUNNING) { pauseRun() }
 
     // Cold start after a process kill: re-select the saved pet/level, then restore the run
     // once the parent state has settled so keyed remembers don't overwrite it.
@@ -508,6 +514,7 @@ fun RolloRushScreen(
         shieldRecharge = 0f
         powerUpsCollected = 0
         perfectCombo = 0
+        bestComboThisRun = 0
         nearMisses = 0
         maxAirThisJump = 0f
         cloudSoarTriggeredThisJump = false
@@ -555,6 +562,7 @@ fun RolloRushScreen(
         bestDistance = record.bestDistanceMeters
         careerBestScore = record.bestScore
         totalRuns = record.totalRuns
+        levelBestDistance = progressStore.recordLevelBest(stageLevelNumber, distanceMeters)
         if (progressStore.completeDailyIfEligible(todayDay, distanceMeters)) {
             dailyDone = true
         }
@@ -563,6 +571,8 @@ fun RolloRushScreen(
             score = score,
             coinsCollected = coinsCollected,
             capsulesCaught = caughtCapsuleSpecies.size,
+            nearMisses = nearMisses,
+            bestCombo = bestComboThisRun,
             isNewBestDistance = record.isNewBestDistance && distanceMeters > 0L,
             bestDistanceMeters = record.bestDistanceMeters
         )
@@ -849,6 +859,7 @@ fun RolloRushScreen(
                     if (wasAirborne && maxAirThisJump > 55f) {
                         if (slope > 2f && isHoldingDive) {
                             perfectCombo = (perfectCombo + 1).coerceAtMost(8)
+                            if (perfectCombo > bestComboThisRun) bestComboThisRun = perfectCombo
                             val comboBonus = awardScore(60L * perfectCombo)
                             awardCoins(perfectCombo.toLong())
                             rollMomentum = (rollMomentum + 0.38f).coerceAtMost(2.55f)
@@ -1260,6 +1271,7 @@ fun RolloRushScreen(
                     totalRuns = totalRuns,
                     dailyModifier = todayModifier,
                     dailyDone = dailyDone,
+                    dailyStreak = progressStore.dailyStreak,
                     reduceMotion = reduceMotion,
                     hapticsEnabled = hapticsEnabled,
                     tipsSeen = tipsSeen,
@@ -1617,6 +1629,14 @@ fun RolloRushScreen(
                                     Text("Resume")
                                 }
                                 OutlinedButton(
+                                    onClick = { resetAndStart() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Restart")
+                                }
+                                OutlinedButton(
                                     onClick = {
                                         // Toggle first so unmuting still gives audible feedback.
                                         SoundEngine.toggleMute()
@@ -1678,6 +1698,13 @@ fun RolloRushScreen(
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(96.dp)
                                 )
+                                if (runnerState != RunnerState.ELEVATOR) {
+                                    Text(
+                                        text = "Lv.${stageLevel.levelNumber} best: ${levelBestDistance}m",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MintGlow
+                                    )
+                                }
                                 if (runnerState == RunnerState.FINISHED) {
                                     if (lastLostPoints > 0L) {
                                         Text(

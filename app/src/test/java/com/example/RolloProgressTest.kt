@@ -83,4 +83,39 @@ class RolloProgressTest {
         assertFalse(reloaded.hapticsEnabled)
         assertTrue(reloaded.tipsSeen)
     }
+
+    @Test
+    fun levelBestsAreTrackedPerLevel() {
+        assertEquals(0L, progress.bestDistanceForLevel(2))
+        assertEquals(120L, progress.recordLevelBest(2, 120L))
+        assertEquals(120L, progress.recordLevelBest(2, 80L))
+
+        assertEquals(0L, progress.bestDistanceForLevel(3))
+        assertEquals(240L, progress.recordLevelBest(3, 240L))
+        assertEquals(120L, progress.bestDistanceForLevel(2))
+    }
+
+    @Test
+    fun dailyStreakAdvancesOnConsecutiveDays() {
+        assertEquals(0, progress.dailyStreak)
+        assertTrue(progress.completeDailyIfEligible(day = 10L, distanceMeters = 100L))
+        assertEquals(1, progress.dailyStreak)
+        assertTrue(progress.dailyDoneOn(10L))
+
+        // Same day is a no-op and does not double-count.
+        assertFalse(progress.completeDailyIfEligible(day = 10L, distanceMeters = 100L))
+        assertEquals(1, progress.dailyStreak)
+
+        // Next consecutive day advances the streak.
+        assertTrue(progress.completeDailyIfEligible(day = 11L, distanceMeters = 100L))
+        assertEquals(2, progress.dailyStreak)
+
+        // A gap resets the streak to 1.
+        assertTrue(progress.completeDailyIfEligible(day = 13L, distanceMeters = 100L))
+        assertEquals(1, progress.dailyStreak)
+
+        // Short run does not count or change the streak.
+        assertFalse(progress.completeDailyIfEligible(day = 14L, distanceMeters = 0L))
+        assertEquals(1, progress.dailyStreak)
+    }
 }
