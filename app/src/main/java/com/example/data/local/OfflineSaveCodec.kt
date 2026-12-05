@@ -25,6 +25,10 @@ data class OfflineSave(
 object OfflineSaveStore {
     const val PREFS_NAME = "rollo_offline_save"
     const val KEY_JSON = "offline_save_json"
+    // Seeded baseline granted to a fresh offline profile; only coins/RP earned above
+    // this baseline are migrated on sign-in, so the seed is never granted twice.
+    const val SEED_COINS = 300L
+    const val SEED_RESEARCH_POINTS = 50L
     private const val VERSION = 1
 
     fun load(preferences: SharedPreferences): OfflineSave? {

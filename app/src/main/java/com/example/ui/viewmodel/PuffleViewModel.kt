@@ -203,8 +203,12 @@ class PuffleViewModel(
                 val offlineSave = offlineSavePrefs?.let { OfflineSaveStore.load(it) }
                 if (offlineSave != null) {
                     // Merge coins, RP, unlocks, pets and eggs from the offline save.
-                    val mergedCoins = profile.coins + offlineSave.profile.coins
-                    val mergedRp = profile.researchPoints + offlineSave.profile.researchPoints
+                    // Only migrate currency earned above the offline seeded baseline,
+                    // so the one-time seed is never granted twice on sign-in.
+                    val offlineEarnedCoins = (offlineSave.profile.coins - OfflineSaveStore.SEED_COINS).coerceAtLeast(0L)
+                    val offlineEarnedRp = (offlineSave.profile.researchPoints - OfflineSaveStore.SEED_RESEARCH_POINTS).coerceAtLeast(0L)
+                    val mergedCoins = profile.coins + offlineEarnedCoins
+                    val mergedRp = profile.researchPoints + offlineEarnedRp
                     val mergedSpecies = (profile.unlockedSpecies + offlineSave.profile.unlockedSpecies).distinct()
                     val mergedOutfits = (profile.unlockedOutfits + offlineSave.profile.unlockedOutfits).distinct()
                     val mergedMutations = (profile.discoveredMutations + offlineSave.profile.discoveredMutations).distinct()
