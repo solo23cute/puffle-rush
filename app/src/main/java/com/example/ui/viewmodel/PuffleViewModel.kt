@@ -16,6 +16,7 @@ import com.example.data.model.PetRecord
 import com.example.ui.model.PuffleState
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.local.RolloProgress
 import com.example.data.repository.PuffleRepository
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.HollowSeason
@@ -24,6 +25,8 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -83,7 +86,8 @@ private fun Throwable.userMessage(fallback: String): String {
 class PuffleViewModel(
     private val repository: PuffleRepository,
     private val currentUserId: String,
-    initialDisplayName: String
+    initialDisplayName: String,
+    private val rolloProgress: RolloProgress? = null
 ) : ViewModel() {
 
     private val _selectedPetId = MutableStateFlow<String?>(null)
@@ -188,6 +192,23 @@ class PuffleViewModel(
                     _startupError.value = err.userMessage("Failed to initialize your sanctuary")
                     _feedbackEvents.tryEmit(err.userMessage("Failed to initialize your sanctuary"))
                 }
+        }
+        // Offline -> online sync of Rollo Rush run records and bests on sign-in.
+        if (rolloProgress != null) {
+            viewModelScope.launch {
+                try {
+                    val profile = profileFlow.filterNotNull().first()
+                    val offlineBest = rolloProgress.bestScore
+                    val offlineRuns = rolloProgress.totalRuns.toLong()
+                    val mergedBest = maxOf(profile.bestRolloScore, offlineBest)
+                    val mergedRuns = maxOf(profile.totalRuns, offlineRuns)
+                    if (mergedBest != profile.bestRolloScore || mergedRuns != profile.totalRuns) {
+                        repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Offline-to-online Rollo sync failed", e)
+                }
+            }
         }
         startPeriodicStatUpdates()
     }

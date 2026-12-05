@@ -28,6 +28,7 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.screens.RolloOfflineScreen
 import com.example.ui.auth.authStateFlow
 import com.example.ui.theme.PuffleRushTheme
+import com.example.data.local.RolloProgress
 import com.example.ui.viewmodel.PuffleViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -100,7 +101,10 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                                     PuffleViewModel(
                                         repository = PuffleRepository(db, auth),
                                         currentUserId = uid,
-                                        initialDisplayName = displayName
+                                        initialDisplayName = displayName,
+                                        rolloProgress = RolloProgress(
+                                            app.getSharedPreferences(RolloProgress.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                                        )
                                     )
                                 }
                             }

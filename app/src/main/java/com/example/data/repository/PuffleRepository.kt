@@ -335,6 +335,31 @@ class PuffleRepository(
         }
     }
 
+    /** Pushes offline Rollo Rush career bests into the online profile (max of offline/online). */
+    suspend fun syncRolloCareer(
+        userId: String,
+        bestRolloScore: Long,
+        totalRuns: Long
+    ): Result<Unit> {
+        val userPath = "users/$userId"
+        return try {
+            val uid = requireActiveUid(userId)
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "bestRolloScore" to bestRolloScore.coerceIn(0L, 1_000_000_000L),
+                    "totalRuns" to totalRuns.coerceIn(0L, 1_000_000L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, userPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun createEgg(
         userId: String,
         egg: EggRecord,
