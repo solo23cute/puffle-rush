@@ -226,7 +226,9 @@ class PuffleViewModel(
                         mergedOutfits,
                         mergedMutations
                     )
-                    repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
+                    if (mergedBest != profile.bestRolloScore || mergedRuns != profile.totalRuns) {
+                        repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
+                    }
                     offlineSave.pets.forEach { repository.createDirectPet(currentUserId, it) }
                     val mergedProfile = profile.copy(
                         coins = mergedCoins,
