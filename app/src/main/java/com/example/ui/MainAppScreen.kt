@@ -83,6 +83,7 @@ import com.example.ui.components.ParticleBus
 import com.example.ui.components.WorldParticleOverlay
 import com.example.ui.screens.BreedingHatcheryScreen
 import com.example.ui.screens.RolloRushScreen
+import com.example.ui.screens.PlinkoScreen
 import com.example.ui.screens.SanctuaryScreen
 import com.example.ui.screens.WardrobeResearchScreen
 import com.example.ui.theme.CyanPulse
@@ -100,7 +101,8 @@ enum class PuffleTab(
     ROLLO_RUSH("Rollo Rush", Icons.Filled.SportsEsports, Icons.Outlined.SportsEsports, "nav_rollo_rush"),
     SANCTUARY("Care & World", Icons.Filled.Pets, Icons.Outlined.Pets, "nav_sanctuary"),
     BREEDING("Hatch & Breed", Icons.Filled.Egg, Icons.Outlined.Egg, "nav_breeding"),
-    STUDIO("Style & Lab", Icons.Filled.Checkroom, Icons.Outlined.Checkroom, "nav_studio")
+    STUDIO("Style & Lab", Icons.Filled.Checkroom, Icons.Outlined.Checkroom, "nav_studio"),
+    PLINKO("Plinko", Icons.Filled.SportsEsports, Icons.Outlined.SportsEsports, "nav_plinko")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -461,6 +463,13 @@ fun MainAppScreen(
                                             onHatchEgg = { egg, name -> viewModel.hatchEgg(egg, name) },
                                             onBreedParents = { parents -> viewModel.breedParents(data.profile, parents) },
                                             onBuySpeciesEgg = { spId -> viewModel.buySpeciesEgg(data.profile, spId) }
+                                        )
+                                    }
+                                    PuffleTab.PLINKO -> {
+                                        PlinkoScreen(
+                                            profile = data.profile,
+                                            viewModel = viewModel,
+                                            onBack = { currentTab = PuffleTab.ROLLO_RUSH }
                                         )
                                     }
                                     PuffleTab.STUDIO -> {

@@ -549,6 +549,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                 label = "offline_shop_tab"
             ) { tab ->
                 when (tab) {
+                PuffleTab.PLINKO -> Text("Plinko is available when signed in.")
                 PuffleTab.SANCTUARY -> SanctuaryScreen(
                     profile = profile,
                     pets = pets,
