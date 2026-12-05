@@ -59,14 +59,14 @@ class RolloHazardSpawnTest {
     fun spawnIntervalStaysWithinFairBoundsAndRisesWithSpeed() {
         val slow = hazardSpawnIntervalMeters(0.5f)
         val fast = hazardSpawnIntervalMeters(1.5f)
-        assertTrue(slow >= 0.66f && slow <= 0.95f)
-        assertTrue(fast >= 0.66f && fast <= 0.95f)
+        assertTrue(slow >= 0.55f && slow <= 0.95f)
+        assertTrue(fast >= 0.55f && fast <= 0.95f)
         assertTrue("higher speed should not tighten spacing", fast >= slow)
     }
 
     @Test
     fun spawnIntervalClampsAtExtremes() {
-        assertEquals(0.66f, hazardSpawnIntervalMeters(-5f), 0.0001f)
+        assertEquals(0.55f, hazardSpawnIntervalMeters(-5f), 0.0001f)
         assertEquals(0.95f, hazardSpawnIntervalMeters(99f), 0.0001f)
     }
 

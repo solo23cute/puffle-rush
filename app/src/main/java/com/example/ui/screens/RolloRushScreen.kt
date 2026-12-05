@@ -258,6 +258,7 @@ fun RolloRushScreen(
     var dailyDone by remember { mutableStateOf(progressStore.dailyDoneOn(todayDay)) }
     var lastRunSummary by remember { mutableStateOf<RolloRunSummary?>(null) }
     var killedByHazard by remember { mutableStateOf<RolloHazardKind?>(null) }
+    var runMutator by remember { mutableStateOf(RunMutator.NONE) }
     var reduceMotion by remember { mutableStateOf(progressStore.reduceMotion) }
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
     var tipsSeen by remember { mutableStateOf(progressStore.tipsSeen) }
@@ -531,7 +532,8 @@ fun RolloRushScreen(
         happinessGained = 0L
         lastRunSummary = null
         killedByHazard = null
-        statusBanner = "Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title}! Bounce at ${currentLevel.goalMeters}m!"
+        runMutator = RunMutator.entries.random()
+        statusBanner = "Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title}! Bounce at ${currentLevel.goalMeters}m! Mutator: ${runMutator.label}"
         SoundEngine.play(SoundEffect.UI_CONFIRM)
         addCallout("LAUNCH!", GoldCoin, 0.24f, 0.40f)
     }
@@ -576,6 +578,7 @@ fun RolloRushScreen(
             nearMisses = nearMisses,
             bestCombo = bestComboThisRun,
             killedBy = killedByHazard,
+            mutator = runMutator.label,
             isNewBestDistance = record.isNewBestDistance && distanceMeters > 0L,
             bestDistanceMeters = record.bestDistanceMeters
         )
@@ -597,14 +600,14 @@ fun RolloRushScreen(
     // Every score/coin source goes through these so buffs and the daily challenge apply consistently
     fun awardScore(baseScore: Long): Long {
         val buffed = PowerUpEffects.scoreAward(baseScore, powerTimers)
-        val awarded = (buffed * todayModifier.scoreMultiplier).roundToLong()
+        val awarded = (buffed * todayModifier.scoreMultiplier * runMutator.scoreMultiplier).roundToLong()
         score += awarded
         return awarded
     }
 
     fun awardCoins(baseCoins: Long): Long {
         val buffed = PowerUpEffects.coinAward(baseCoins, powerTimers)
-        val awarded = (buffed * todayModifier.coinMultiplier).roundToLong()
+        val awarded = (buffed * todayModifier.coinMultiplier * runMutator.coinMultiplier).roundToLong()
         coinsCollected += awarded
         return awarded
     }
@@ -978,7 +981,7 @@ fun RolloRushScreen(
                 }
 
                 hazardSpawnDist += speed * dt
-                if (hazardSpawnDist >= hazardSpawnIntervalMeters(speed)) {
+                if (hazardSpawnDist >= hazardSpawnIntervalMeters(speed, (distanceMeters / 2000f).coerceIn(0f, 1f))) {
                     hazardSpawnDist = 0f
                     val roll = Random.nextFloat()
                     val kind = hazardKindForBiome(currentZone.biomeName, roll)

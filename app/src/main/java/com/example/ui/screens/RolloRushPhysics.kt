@@ -20,8 +20,8 @@ internal fun hazardLaneForSpawn(lastLane: Int, random: kotlin.random.Random = ko
     return candidates[random.nextInt(candidates.size)]
 }
 
-internal fun hazardSpawnIntervalMeters(speed: Float): Float =
-    (0.55f + speed * 0.30f).coerceIn(0.66f, 0.95f)
+internal fun hazardSpawnIntervalMeters(speed: Float, difficulty: Float = 0f): Float =
+    ((0.55f + speed * 0.30f) * (1f - difficulty.coerceIn(0f, 0.35f))).coerceIn(0.55f, 0.95f)
 
 internal fun nightAmount(phase: Float): Float =
     ((1f - kotlin.math.cos(phase * 2f * kotlin.math.PI.toFloat())) / 2f).coerceIn(0f, 1f)

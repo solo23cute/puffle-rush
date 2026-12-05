@@ -115,6 +115,17 @@ internal data class FloatingCallout(
     var life: Float = 1.0f
 )
 
+internal enum class RunMutator(
+    val label: String,
+    val scoreMultiplier: Float,
+    val coinMultiplier: Float
+) {
+    NONE("Standard", 1f, 1f),
+    DOUBLE_SCORE("Double Score", 2f, 1f),
+    DOUBLE_COINS("Double Coins", 1f, 2f),
+    RISKY("Risky Run", 1.5f, 1.5f)
+}
+
 internal data class RolloRunSummary(
     val distanceMeters: Long,
     val score: Long,
@@ -123,6 +134,7 @@ internal data class RolloRunSummary(
     val nearMisses: Int = 0,
     val bestCombo: Int = 0,
     val killedBy: RolloHazardKind? = null,
+    val mutator: String = RunMutator.NONE.label,
     val isNewBestDistance: Boolean,
     val bestDistanceMeters: Long
 )

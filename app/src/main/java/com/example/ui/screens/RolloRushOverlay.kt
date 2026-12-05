@@ -464,6 +464,11 @@ internal fun RolloRunSummaryCard(summary: RolloRunSummary) {
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            Text(
+                "Mutator: ${summary.mutator}",
+                color = Color(0xFF94A3B8),
+                style = MaterialTheme.typography.bodySmall
+            )
 
             Text(
                 if (summary.isNewBestDistance) {
