@@ -584,6 +584,20 @@ class PuffleViewModel(
         }
     }
 
+    /** Grants a species egg without charging coins (used by Plinko rewards). */
+    fun grantPlinkoEgg(profile: UserProfile, speciesId: String) {
+        viewModelScope.launch {
+            val egg = GeneticsEngine.createEggFromSpecies(currentUserId, speciesId, EggType.WILD)
+            repository.createEgg(currentUserId, egg, profile.coins, profile)
+                .onSuccess {
+                    _feedbackEvents.tryEmit("${GameCatalog.getSpecies(speciesId).name} Egg placed in Incubator!")
+                }
+                .onFailure { err ->
+                    _feedbackEvents.tryEmit(err.userMessage("Failed to grant egg"))
+                }
+        }
+    }
+
     fun buySpeciesEgg(profile: UserProfile, speciesId: String) {
         val spec = GameCatalog.getSpecies(speciesId)
         if (profile.coins < spec.eggCostCoins) {

@@ -32,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,7 +73,7 @@ fun PlinkoScreen(
     viewModel: PuffleViewModel,
     onBack: () -> Unit
 ) {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var cherryBlossoms by remember { mutableStateOf(readCherryBlossoms(context)) }
     val scope = rememberCoroutineScope()
 
@@ -83,23 +82,31 @@ fun PlinkoScreen(
     val slots = remember {
         listOf(
             PlinkoSlot("5 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(5)),
-            PlinkoSlot("10c", GoldCoin, PlinkoReward.Coins(10)),
+            PlinkoSlot("10 🪙", GoldCoin, PlinkoReward.Coins(10)),
             PlinkoSlot("3 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(3)),
             PlinkoSlot("Mystery Puffle", Color(0xFFA78BFA), PlinkoReward.MysteryPuffle),
             PlinkoSlot("20 🌸", Color(0xFFFF6B9D), PlinkoReward.CherryBlossoms(20)),
             PlinkoSlot("Species Egg", MintGlow, PlinkoReward.SpeciesEgg("frost_puffle")),
             PlinkoSlot("8 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(8)),
-            PlinkoSlot("15c", GoldCoin, PlinkoReward.Coins(15)),
+            PlinkoSlot("15 🪙", GoldCoin, PlinkoReward.Coins(15)),
             PlinkoSlot("2 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(2))
         )
     }
 
-    // Ball animation state
+    // Ball descent state: gap index at current row (0..row), final 0..rows (= slot index)
     var dropping by remember { mutableStateOf(false) }
-    var ballRow by remember { mutableIntStateOf(0) }
-    var ballCol by remember { mutableIntStateOf(4) } // center
+    var ballRow by remember { mutableIntStateOf(0) }   // 0..rows
+    var ballGap by remember { mutableIntStateOf(0) }    // gap index within row
     var lastResult by remember { mutableStateOf<String?>(null) }
     val ballY = remember { Animatable(0f) }
+    val ballX = remember { Animatable(0.5f) } // normalized 0..1
+
+    fun gapX(row: Int, gap: Int, width: Float): Float {
+        // pegs in this row: row+2, spanning (row+1)*pegSpacing centered
+        val pegSpacing = width / slotCount
+        val startX = (width - (row + 1) * pegSpacing) / 2f
+        return startX + (gap + 0.5f) * pegSpacing
+    }
 
     fun dropBall() {
         if (dropping) return
@@ -107,21 +114,21 @@ fun PlinkoScreen(
         lastResult = null
         scope.launch {
             ballRow = 0
-            ballCol = 4
+            ballGap = 0
             ballY.snapTo(0f)
-            // descend rows
+            ballX.snapTo(gapX(0, 0, 1f)) // placeholder; will fix in canvas using width
+            // We'll store normalized positions instead; recompute in canvas via row/gap
             for (r in 1..rows) {
                 delay(180)
-                // random left/right
-                ballCol = (ballCol + if (kotlin.random.Random.nextBoolean()) 1 else 0).coerceIn(0, slotCount - 1)
-                // keep within plausible range
+                // binary tree: gap either stays or +1
+                ballGap = ballGap + if (kotlin.random.Random.nextBoolean()) 1 else 0
+                ballGap = ballGap.coerceIn(0, r)
                 ballRow = r
                 ballY.animateTo(r.toFloat(), tween(160))
             }
             delay(120)
-            val slotIndex = ballCol.coerceIn(0, slotCount - 1)
+            val slotIndex = ballGap.coerceIn(0, slotCount - 1)
             val slot = slots[slotIndex]
-            // award
             when (val r = slot.reward) {
                 is PlinkoReward.CherryBlossoms -> {
                     cherryBlossoms += r.amount
@@ -143,7 +150,7 @@ fun PlinkoScreen(
                     lastResult = "Mystery Puffle roll! 🎉"
                 }
                 is PlinkoReward.SpeciesEgg -> {
-                    viewModel.buySpeciesEgg(profile, r.speciesId)
+                    viewModel.grantPlinkoEgg(profile, r.speciesId)
                     lastResult = "Species Egg! 🥚"
                 }
             }
@@ -178,7 +185,6 @@ fun PlinkoScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Board
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -188,32 +194,32 @@ fun PlinkoScreen(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val pegRadius = 6f
+                val pegRadius = 5f
                 val rowSpacing = h / (rows + 2)
-                val colSpacing = w / (slotCount + 1)
+                val pegSpacing = w / slotCount
                 // draw pegs
                 for (r in 0 until rows) {
-                    val colsInRow = r + 2
-                    val startX = (w - (colsInRow - 1) * colSpacing) / 2f
-                    for (c in 0 until colsInRow) {
-                        val x = startX + c * colSpacing
+                    val pegCount = r + 2
+                    val startX = (w - (pegCount - 1) * pegSpacing) / 2f
+                    for (i in 0 until pegCount) {
+                        val x = startX + i * pegSpacing
                         val y = (r + 1) * rowSpacing
                         drawCircle(color = Color.White.copy(alpha = 0.7f), radius = pegRadius, center = Offset(x, y))
                     }
                 }
-                // draw ball
+                // draw ball aligned to current gap
                 if (dropping || ballRow > 0) {
-                    val r = ballRow.toFloat()
-                    val colSpacing2 = w / (slotCount + 1)
-                    // approximate x based on col
-                    val x = (ballCol + 1) * colSpacing2
-                    val y = r * rowSpacing + 20f
-                    drawCircle(color = GoldCoin, radius = 12f, center = Offset(x, y))
+                    val r = ballRow
+                    val pegCount = r + 2
+                    val startX = (w - (pegCount - 1) * pegSpacing) / 2f
+                    // gap g between peg g and g+1
+                    val x = startX + ballGap * pegSpacing + pegSpacing / 2f
+                    val y = (r + 1) * rowSpacing + 4f
+                    drawCircle(color = GoldCoin, radius = 11f, center = Offset(x, y))
                 }
             }
         }
 
-        // Slots
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
