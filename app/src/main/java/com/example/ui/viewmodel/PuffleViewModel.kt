@@ -16,6 +16,8 @@ import com.example.data.model.PetRecord
 import com.example.ui.model.PuffleState
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.local.OfflineSave
+import com.example.data.local.OfflineSaveStore
 import com.example.data.local.RolloProgress
 import com.example.data.repository.PuffleRepository
 import com.example.domain.GeneticsEngine
@@ -87,7 +89,8 @@ class PuffleViewModel(
     private val repository: PuffleRepository,
     private val currentUserId: String,
     initialDisplayName: String,
-    private val rolloProgress: RolloProgress? = null
+    private val rolloProgress: RolloProgress? = null,
+    private val offlineSavePrefs: android.content.SharedPreferences? = null
 ) : ViewModel() {
 
     private val _selectedPetId = MutableStateFlow<String?>(null)
@@ -193,21 +196,59 @@ class PuffleViewModel(
                     _feedbackEvents.tryEmit(err.userMessage("Failed to initialize your sanctuary"))
                 }
         }
-        // Offline -> online sync of Rollo Rush run records and bests on sign-in.
-        if (rolloProgress != null) {
-            viewModelScope.launch {
-                try {
-                    val profile = profileFlow.filterNotNull().first()
-                    val offlineBest = rolloProgress.bestScore
-                    val offlineRuns = rolloProgress.totalRuns.toLong()
-                    val mergedBest = maxOf(profile.bestRolloScore, offlineBest)
-                    val mergedRuns = maxOf(profile.totalRuns, offlineRuns)
+        // Offline -> online sync of Rollo Rush data on sign-in.
+        viewModelScope.launch {
+            try {
+                val profile = profileFlow.filterNotNull().first()
+                val offlineSave = offlineSavePrefs?.let { OfflineSaveStore.load(it) }
+                if (offlineSave != null) {
+                    // Merge coins, RP, unlocks, pets and eggs from the offline save.
+                    val mergedCoins = profile.coins + offlineSave.profile.coins
+                    val mergedRp = profile.researchPoints + offlineSave.profile.researchPoints
+                    val mergedSpecies = (profile.unlockedSpecies + offlineSave.profile.unlockedSpecies).distinct()
+                    val mergedOutfits = (profile.unlockedOutfits + offlineSave.profile.unlockedOutfits).distinct()
+                    val mergedMutations = (profile.discoveredMutations + offlineSave.profile.discoveredMutations).distinct()
+                    val mergedBest = maxOf(
+                        profile.bestRolloScore,
+                        offlineSave.profile.bestRolloScore,
+                        rolloProgress?.bestScore ?: 0L
+                    )
+                    val mergedRuns = maxOf(
+                        profile.totalRuns,
+                        offlineSave.profile.totalRuns,
+                        rolloProgress?.totalRuns?.toLong() ?: 0L
+                    )
+                    repository.updateUnlocks(
+                        currentUserId,
+                        mergedCoins,
+                        mergedRp,
+                        mergedSpecies,
+                        mergedOutfits,
+                        mergedMutations
+                    )
+                    repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
+                    offlineSave.pets.forEach { repository.createDirectPet(currentUserId, it) }
+                    val mergedProfile = profile.copy(
+                        coins = mergedCoins,
+                        researchPoints = mergedRp,
+                        unlockedSpecies = mergedSpecies,
+                        unlockedOutfits = mergedOutfits,
+                        discoveredMutations = mergedMutations,
+                        bestRolloScore = mergedBest,
+                        totalRuns = mergedRuns
+                    )
+                    offlineSave.eggs.forEach { repository.createEgg(currentUserId, it, mergedCoins, mergedProfile) }
+                    OfflineSaveStore.clear(offlineSavePrefs)
+                } else if (rolloProgress != null) {
+                    // No offline save: still sync career bests from RolloProgress.
+                    val mergedBest = maxOf(profile.bestRolloScore, rolloProgress.bestScore)
+                    val mergedRuns = maxOf(profile.totalRuns, rolloProgress.totalRuns.toLong())
                     if (mergedBest != profile.bestRolloScore || mergedRuns != profile.totalRuns) {
                         repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Offline-to-online Rollo sync failed", e)
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Offline-to-online sync failed", e)
             }
         }
         startPeriodicStatUpdates()

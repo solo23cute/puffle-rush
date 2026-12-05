@@ -104,6 +104,10 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                                         initialDisplayName = displayName,
                                         rolloProgress = RolloProgress(
                                             app.getSharedPreferences(RolloProgress.PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                                        ),
+                                        offlineSavePrefs = app.getSharedPreferences(
+                                            com.example.data.local.OfflineSaveStore.PREFS_NAME,
+                                            android.content.Context.MODE_PRIVATE
                                         )
                                     )
                                 }
