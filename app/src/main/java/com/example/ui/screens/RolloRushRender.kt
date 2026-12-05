@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import com.example.data.model.PowerJuice
 import com.example.domain.GeneticsEngine
 import com.example.domain.PowerUpKind
@@ -19,6 +20,56 @@ import com.example.ui.theme.VioletPrism
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+
+/** Cherry blossom palette per biome for AAA-grade pickup rendering. */
+private fun cherryBlossomPalette(biome: String): Triple<Color, Color, Color> {
+    // petal, center, shadow
+    return when (biome) {
+        "Forest" -> Triple(Color(0xFFFFB7C5), Color(0xFFFFF1F2), Color(0xFF9D174D))
+        "Crystal" -> Triple(Color(0xFFC4B5FD), Color(0xFFEDE9FE), Color(0xFF5B21B6))
+        "Desert" -> Triple(Color(0xFFFDBA74), Color(0xFFFFF7ED), Color(0xFF9A3412))
+        "Snow" -> Triple(Color(0xFFFCE7F3), Color(0xFFFFFFFF), Color(0xFF9D174D))
+        "Ocean" -> Triple(Color(0xFFFCA5A5), Color(0xFFFFF1F2), Color(0xFF9F1239))
+        "Neon" -> Triple(Color(0xFFF472B6), Color(0xFFFDF2F8), Color(0xFF831843))
+        else -> Triple(Color(0xFFFFB7C5), Color(0xFFFFF1F2), Color(0xFF9D174D))
+    }
+}
+
+/** Draws a high-quality cherry blossom pickup aligned to the arena canvas. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCherryBlossom(
+    cx: Float,
+    cy: Float,
+    biome: String,
+    worldScroll: Float
+) {
+    val (petalColor, centerColor, shadowColor) = cherryBlossomPalette(biome)
+    val sway = sin((worldScroll * 3.0f + cx * 0.01f).toDouble()).toFloat() * 2f
+    // drop shadow
+    drawCircle(shadowColor.copy(alpha = 0.28f), 15f, Offset(cx + 2f, cy + 3f))
+    // 5 petals
+    for (i in 0 until 5) {
+        rotate(degrees = i * 72f + sway, pivot = Offset(cx, cy)) {
+            val petal = Path().apply {
+                moveTo(cx, cy - 3f)
+                cubicTo(cx - 9f, cy - 16f, cx - 4f, cy - 24f, cx, cy - 22f)
+                cubicTo(cx + 4f, cy - 24f, cx + 9f, cy - 16f, cx, cy - 3f)
+                close()
+            }
+            drawPath(petal, petalColor)
+            drawPath(petal, Color.White.copy(alpha = 0.35f), style = Stroke(width = 1f))
+        }
+    }
+    // center
+    drawCircle(centerColor, 5.5f, Offset(cx, cy))
+    drawCircle(shadowColor.copy(alpha = 0.6f), 2.5f, Offset(cx, cy))
+    // stamens
+    for (i in 0 until 5) {
+        val ang = (i * 72f + 36f) * (PI.toFloat() / 180f)
+        val sx = cx + kotlin.math.cos(ang) * 7f
+        val sy = cy + kotlin.math.sin(ang) * 7f
+        drawCircle(Color(0xFFFBBF24), 1.6f, Offset(sx, sy))
+    }
+}
 
 /** Everything the arena Canvas needs to draw one frame. */
 internal data class RolloArenaRenderState(
@@ -196,8 +247,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRolloArena(rs:
                         val cy = rs.groundBaseY + rs.hillHeightPx(rs.worldScroll, item.x) - item.y - 26f
                         when (item.kind) {
                             PickupKind.COIN -> {
-                                drawCircle(Color(0xFFFDE68A), 13f, Offset(cx, cy))
-                                drawCircle(Color.White.copy(alpha = 0.65f), 4.5f, Offset(cx - 4f, cy - 4f))
+                                drawCherryBlossom(cx, cy, rs.currentZone.biomeName, rs.worldScroll)
                             }
                             PickupKind.STAR_GEM -> {
                                 drawCircle(Color(0xFFF472B6), 17f, Offset(cx, cy))
