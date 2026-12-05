@@ -91,7 +91,7 @@ fun SpriteHatchScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selectedTier.label, style = MaterialTheme.typography.titleLarge)
-                Text("Cost: ${selectedTier.costCoins} coins + ${selectedTier.costGems} gems")
+                Text("Cost: ${selectedTier.costCoins} 🌸 + ${selectedTier.costGems} gems")
                 Button(
                     onClick = {
                         val pet = SpritePetRoster.hatch(selectedTier, Random.Default)

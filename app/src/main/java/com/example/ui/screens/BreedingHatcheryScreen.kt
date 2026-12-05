@@ -386,8 +386,8 @@ fun BreedingHatcheryScreen(
                             Icon(Icons.Filled.AutoAwesome, contentDescription = "Breed Egg")
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (tribridMode) "Tri-Brid Splice ($breedCost Coins)"
-                                else "Breed Hybrid Egg ($breedCost Coins)",
+                                if (tribridMode) "Tri-Brid Splice ($breedCost 🌸)"
+                                else "Breed Hybrid Egg ($breedCost 🌸)",
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }
@@ -423,7 +423,7 @@ fun BreedingHatcheryScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(Icons.Filled.Egg, contentDescription = spec.name, tint = GoldCoin, modifier = Modifier.size(18.dp))
-                            Text("${spec.name} (${spec.eggCostCoins}c)", style = MaterialTheme.typography.labelLarge)
+                            Text("${spec.name} (${spec.eggCostCoins}🌸)", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

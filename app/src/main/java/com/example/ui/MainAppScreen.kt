@@ -230,7 +230,7 @@ fun MainAppScreen(
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = "${snapshot.profile.coins}c",
+                                        text = "${snapshot.profile.coins}🌸",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = GoldCoin,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

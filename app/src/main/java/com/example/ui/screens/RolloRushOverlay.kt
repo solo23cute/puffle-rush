@@ -467,7 +467,7 @@ internal fun RolloRunSummaryCard(summary: RolloRunSummary) {
                 RunSummaryStat("Score", "%,d".format(summary.score), GoldCoin, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RunSummaryStat("Coins", "+${summary.coinsCollected}", MintGlow, Modifier.weight(1f))
+                RunSummaryStat("Blossoms", "+${summary.coinsCollected}", MintGlow, Modifier.weight(1f))
                 RunSummaryStat("Capsules", "${summary.capsulesCaught}", VioletPrism, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

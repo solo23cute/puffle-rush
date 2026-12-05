@@ -216,7 +216,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
             coins = profile.coins + traitCoins,
             researchPoints = profile.researchPoints + traitRp
         )
-        toast("${pet.name} loved ${action.label}! +$traitCoins Coins, +$traitRp RP")
+        toast("${pet.name} loved ${action.label}! +$traitCoins 🌸, +$traitRp RP")
     }
 
     fun applyStyle(
@@ -262,7 +262,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
             }
             val trainCost = 40L
             if (profile.coins < trainCost) {
-                toast("Need $trainCost Coins to train ${ability.label}!")
+                toast("Need $trainCost 🌸 to train ${ability.label}!")
                 return
             }
             current.add(ability.name)
@@ -287,7 +287,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
         val item = GameCatalog.getWardrobeItem(itemId) ?: return
         val owned = itemId in profile.unlockedOutfits || item.coinCost == 0L
         if (!owned && profile.coins < item.coinCost) {
-            toast("Need ${item.coinCost} Coins for ${item.name}!")
+            toast("Need ${item.coinCost} 🌸 for ${item.name}!")
             return
         }
         if (!owned) {
@@ -343,7 +343,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
             unlockedSpecies = nextSpecies
         )
         quest.rewardEggSpeciesId?.let { eggs = eggs + localEgg(it, EggType.RESEARCH) }
-        toast("${quest.title} complete! +${quest.rewardCoins} Coins & +${quest.rewardRp} RP!")
+        toast("${quest.title} complete! +${quest.rewardCoins} 🌸 & +${quest.rewardRp} RP!")
     }
 
     // ---------------- Rollo Rush (no shop) ----------------
@@ -391,7 +391,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                         )
                         toast("Capsule Cracked! Unlocked & Adopted ${reward.name}!")
                     } else {
-                        toast("Roll more to earn 100 Coins for a Mystery Pet Capsule!")
+                        toast("Roll more to earn 100 🌸 for a Mystery Pet Capsule!")
                     }
                 },
                 onRunCompleted = { pet, runScore, coinsCollected, hungerGain, hygieneGain, happinessGain, capsuleSpeciesIds ->
@@ -432,9 +432,9 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                             }
                         }
                         val names = unlocked.joinToString(", ") { GameCatalog.getSpecies(it).name }
-                        toast("Rollo Rush Complete! +$earnedCoins Coins, +$earnedRp RP & UNLOCKED: $names!")
+                        toast("Rollo Rush Complete! +$earnedCoins 🌸, +$earnedRp RP & UNLOCKED: $names!")
                     } else {
-                        toast("Rollo Rush Complete! +$earnedCoins Coins & +$earnedRp RP!")
+                        toast("Rollo Rush Complete! +$earnedCoins 🌸 & +$earnedRp RP!")
                     }
                 },
                 onEnterSanctuary = {
@@ -578,7 +578,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                             coins = profile.coins + coins,
                             researchPoints = profile.researchPoints + rp
                         )
-                        toast("${level.title} cleared! +$coins Coins & +$rp RP")
+                        toast("${level.title} cleared! +$coins 🌸 & +$rp RP")
                     },
                     onBiomeChange = { currentBiome = it },
                     onSeasonChange = { currentSeason = it },
@@ -593,7 +593,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                     onCreateCustomPet = { name, speciesId, colorHex, finish, eye, anim ->
                         val cost = 100L
                         if (profile.coins < cost) {
-                            toast("Need $cost Coins to create a custom Puffle!")
+                            toast("Need $cost 🌸 to create a custom Puffle!")
                         } else {
                             val created = localPet(speciesId, name.trim().take(32).ifBlank { GameCatalog.getSpecies(speciesId).name })
                                 .copy(
@@ -645,7 +645,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                         } else {
                             val breedCost = if (parents.size >= 3) 90L else 50L
                             if (profile.coins < breedCost) {
-                                toast("Breeding requires $breedCost Coins!")
+                                toast("Breeding requires $breedCost 🌸!")
                             } else {
                                 val egg = GeneticsEngine.breedOffspringEgg(offlineUserId, parents)
                                     .copy(id = nextEggId())
@@ -659,7 +659,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                     onBuySpeciesEgg = { speciesId ->
                         val spec = GameCatalog.getSpecies(speciesId)
                         if (profile.coins < spec.eggCostCoins) {
-                            toast("Need ${spec.eggCostCoins} Coins for a ${spec.name} Egg!")
+                            toast("Need ${spec.eggCostCoins} 🌸 for a ${spec.name} Egg!")
                         } else {
                             eggs = eggs + localEgg(speciesId, EggType.WILD)
                             profile = profile.copy(

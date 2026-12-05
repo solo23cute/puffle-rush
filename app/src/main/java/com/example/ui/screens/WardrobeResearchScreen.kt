@@ -196,7 +196,7 @@ private fun WardrobeStyleContent(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             PuffleAvatarCanvas(pet = previewPet, modifier = Modifier.size(150.dp))
-            Text("Styling ${activePet.name} • Balance: ${profile.coins} Coins", style = MaterialTheme.typography.titleMedium, color = GoldCoin)
+            Text("Styling ${activePet.name} • Balance: ${profile.coins} 🌸", style = MaterialTheme.typography.titleMedium, color = GoldCoin)
 
             // Clothing & Accessories Shop
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

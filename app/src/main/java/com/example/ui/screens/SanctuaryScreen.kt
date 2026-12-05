@@ -164,7 +164,7 @@ fun SanctuaryScreen(
     var endlessInterlevelEnabled by remember { mutableStateOf(true) }
     var endlessLap by remember { mutableIntStateOf(1) }
     var lastBounceNotice by remember(currentLevel.levelNumber) {
-        mutableStateOf("Endless Interlevel Lv.${currentLevel.levelNumber} • Dodge spikes, grab Power-Ups & Coins!")
+        mutableStateOf("Endless Interlevel Lv.${currentLevel.levelNumber} • Dodge spikes, grab Power-Ups & 🌸!")
     }
     var isHoldingDive by remember { mutableStateOf(false) }
 
@@ -282,7 +282,7 @@ fun SanctuaryScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${lvl.featuredJuice.label} • +${lvl.rewardCoins}c",
+                                text = "${lvl.featuredJuice.label} • +${lvl.rewardCoins}🌸",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = juiceColor,
                                 maxLines = 1,
@@ -500,7 +500,7 @@ fun SanctuaryScreen(
                                                 color = CoralPop
                                             )
                                             Text(
-                                                text = "Lost -$lastLostPoints pts • Score: $interlevelScore • +${interlevelCoins}c",
+                                                text = "Lost -$lastLostPoints pts • Score: $interlevelScore • +${interlevelCoins}🌸",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = GoldCoin
                                             )
@@ -1114,7 +1114,7 @@ private fun AbilityManagerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    "Equip up to 6 abilities for Rollo Rush! Learning a new power costs 40 Coins (Balance: $coins).",
+                    "Equip up to 6 abilities for Rollo Rush! Learning a new power costs 40 🌸 (Balance: $coins).",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 PetAbility.entries.forEach { ability ->
@@ -1176,7 +1176,7 @@ private fun CreatorForgeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Creator Forge (100 Coins)") },
+        title = { Text("Creator Forge (100 🌸)") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),

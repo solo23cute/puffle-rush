@@ -293,7 +293,7 @@ fun RolloRushScreen(
     val caughtCapsuleSpecies = remember { mutableStateListOf<String>() }
     var levelsClearedInRun by remember { mutableIntStateOf(0) }
     var statusBanner by remember(currentLevel.levelNumber) {
-        mutableStateOf("Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title} • Dodge obstacles, grab Power-Ups & Coins!")
+        mutableStateOf("Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title} • Dodge obstacles, grab Power-Ups & 🌸!")
     }
 
     val pickups = remember { mutableStateListOf<RolloPickup>() }
@@ -780,7 +780,7 @@ fun RolloRushScreen(
                     SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
                     ParticleBus.emit(BurstStyle.CREATOR_STORM, 0.35f, 0.55f)
                     addCallout("RAINBOW FEVER 3x!", GoldCoin, 0.35f, 0.40f)
-                    statusBanner = "RAINBOW FEVER! 3x Coins & Unstoppable Smash!"
+                    statusBanner = "RAINBOW FEVER! 3x 🌸 & Unstoppable Smash!"
                 }
                 if (feverTimer > 0f) {
                     feverTimer = (feverTimer - dt).coerceAtLeast(0f)
@@ -832,7 +832,7 @@ fun RolloRushScreen(
                     ParticleBus.emit(BurstStyle.FIREWORKS, 0.5f, 0.35f)
                     addCallout("LV.${justCleared.levelNumber} BOUNCE CLEAR!", GoldCoin, 0.25f, 0.30f)
                     statusBanner =
-                        "BOUNCED OFF LV.${justCleared.levelNumber}! +${clearCoins}c & ${justCleared.featuredJuice.label} -> LV.$nextLv!"
+                        "BOUNCED OFF LV.${justCleared.levelNumber}! +${clearCoins}🌸 & ${justCleared.featuredJuice.label} -> LV.$nextLv!"
                 }
 
                 val multiplier = (if (prismNow) 2L else 1L) * (if (isFever) 3L else 1L) +

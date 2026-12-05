@@ -367,7 +367,7 @@ class PuffleViewModel(
                 totalRuns = profile.totalRuns
             )
             res.onSuccess {
-                _feedbackEvents.tryEmit("${pet.name} loved ${action.label}! +$traitCoins Coins, +$traitRp RP")
+                _feedbackEvents.tryEmit("${pet.name} loved ${action.label}! +$traitCoins 🌸, +$traitRp RP")
             }.onFailure { err ->
                 _feedbackEvents.tryEmit(err.userMessage("Could not save care update"))
             }
@@ -386,7 +386,7 @@ class PuffleViewModel(
         val spec = GameCatalog.getSpecies(speciesId)
         val cost = 100L
         if (profile.coins < cost) {
-            _feedbackEvents.tryEmit("Need $cost Coins to create a custom Puffle!")
+            _feedbackEvents.tryEmit("Need $cost 🌸 to create a custom Puffle!")
             return
         }
         viewModelScope.launch {
@@ -467,7 +467,7 @@ class PuffleViewModel(
         val item = GameCatalog.getWardrobeItem(itemId) ?: return
         val owned = itemId in profile.unlockedOutfits || item.coinCost == 0L
         if (!owned && profile.coins < item.coinCost) {
-            _feedbackEvents.tryEmit("Need ${item.coinCost} Coins for ${item.name}!")
+            _feedbackEvents.tryEmit("Need ${item.coinCost} 🌸 for ${item.name}!")
             return
         }
         viewModelScope.launch {
@@ -537,7 +537,7 @@ class PuffleViewModel(
             }
             val trainCost = 40L
             if (profile.coins < trainCost) {
-                _feedbackEvents.tryEmit("Need $trainCost Coins to train ${ability.label}!")
+                _feedbackEvents.tryEmit("Need $trainCost 🌸 to train ${ability.label}!")
                 return
             }
             current.add(ability.name)
@@ -601,7 +601,7 @@ class PuffleViewModel(
     fun buySpeciesEgg(profile: UserProfile, speciesId: String) {
         val spec = GameCatalog.getSpecies(speciesId)
         if (profile.coins < spec.eggCostCoins) {
-            _feedbackEvents.tryEmit("Need ${spec.eggCostCoins} Coins for a ${spec.name} Egg!")
+            _feedbackEvents.tryEmit("Need ${spec.eggCostCoins} 🌸 for a ${spec.name} Egg!")
             return
         }
         viewModelScope.launch {
@@ -623,7 +623,7 @@ class PuffleViewModel(
         }
         val breedCost = if (parents.size >= 3) 90L else 50L
         if (profile.coins < breedCost) {
-            _feedbackEvents.tryEmit("Breeding requires $breedCost Coins!")
+            _feedbackEvents.tryEmit("Breeding requires $breedCost 🌸!")
             return
         }
         viewModelScope.launch {
@@ -727,7 +727,7 @@ class PuffleViewModel(
                     _capsuleUnlockEvents.tryEmit(names)
                     _feedbackEvents.tryEmit("Rollo Rush Complete! +${totalCoinsEarned}c, +$rpEarned RP & UNLOCKED: $names!")
                 } else {
-                    _feedbackEvents.tryEmit("Rollo Rush Complete! +$totalCoinsEarned Coins & +$rpEarned RP!")
+                    _feedbackEvents.tryEmit("Rollo Rush Complete! +$totalCoinsEarned 🌸 & +$rpEarned RP!")
                 }
             }.onFailure { err ->
                 _feedbackEvents.tryEmit(err.userMessage("Failed to save Rollo Rush rewards"))
@@ -737,7 +737,7 @@ class PuffleViewModel(
 
     fun rollCapsuleUnlockPet(profile: UserProfile, coinCost: Long = 100L) {
         if (profile.coins < coinCost) {
-            _feedbackEvents.tryEmit("Roll more to earn $coinCost Coins for a Mystery Pet Capsule!")
+            _feedbackEvents.tryEmit("Roll more to earn $coinCost 🌸 for a Mystery Pet Capsule!")
             return
         }
         viewModelScope.launch {
@@ -807,7 +807,7 @@ class PuffleViewModel(
                         )
                     )
                 }
-                _feedbackEvents.tryEmit("$questTitle complete! +$rewardCoins Coins & +$rewardRp RP!")
+                _feedbackEvents.tryEmit("$questTitle complete! +$rewardCoins 🌸 & +$rewardRp RP!")
             } else {
                 _feedbackEvents.tryEmit("Could not claim quest reward")
             }
