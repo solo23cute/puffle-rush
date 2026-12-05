@@ -584,6 +584,15 @@ class PuffleViewModel(
         }
     }
 
+    fun grantCherryBlossoms(profile: UserProfile, amount: Int) {
+        viewModelScope.launch {
+            repository.updateCherryBlossoms(currentUserId, profile.cherryBlossoms + amount)
+                .onFailure { err ->
+                    _feedbackEvents.tryEmit(err.userMessage("Failed to grant cherry blossoms"))
+                }
+        }
+    }
+
     /** Grants a species egg without charging coins (used by Plinko rewards). */
     fun grantPlinkoEgg(profile: UserProfile, speciesId: String) {
         viewModelScope.launch {

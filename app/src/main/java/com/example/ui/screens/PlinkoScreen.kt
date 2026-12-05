@@ -42,18 +42,6 @@ import com.example.ui.viewmodel.PuffleViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val PLINKO_PREFS = "plinko_progress"
-private const val KEY_CHERRY = "cherry_blossoms"
-
-private fun readCherryBlossoms(ctx: android.content.Context): Long =
-    ctx.getSharedPreferences(PLINKO_PREFS, android.content.Context.MODE_PRIVATE)
-        .getLong(KEY_CHERRY, 0L)
-
-private fun writeCherryBlossoms(ctx: android.content.Context, value: Long) {
-    ctx.getSharedPreferences(PLINKO_PREFS, android.content.Context.MODE_PRIVATE)
-        .edit().putLong(KEY_CHERRY, value).apply()
-}
-
 private data class PlinkoSlot(
     val label: String,
     val color: Color,
@@ -73,8 +61,7 @@ fun PlinkoScreen(
     viewModel: PuffleViewModel,
     onBack: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var cherryBlossoms by remember { mutableStateOf(readCherryBlossoms(context)) }
+    var cherryBlossoms by remember(profile.cherryBlossoms) { mutableStateOf(profile.cherryBlossoms) }
     val scope = rememberCoroutineScope()
 
     val rows = 8
@@ -131,8 +118,8 @@ fun PlinkoScreen(
             val slot = slots[slotIndex]
             when (val r = slot.reward) {
                 is PlinkoReward.CherryBlossoms -> {
+                    viewModel.grantCherryBlossoms(profile, r.amount)
                     cherryBlossoms += r.amount
-                    writeCherryBlossoms(context, cherryBlossoms)
                     lastResult = "You won ${r.amount} Cherry Blossoms! 🌸"
                 }
                 is PlinkoReward.Coins -> {
