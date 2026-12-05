@@ -603,6 +603,7 @@ class PuffleViewModel(
             ).onSuccess {
                 val distinctCapsules = capsuleSpeciesIds.distinct()
                 if (distinctCapsules.isNotEmpty()) {
+                    val newlyUnlocked = distinctCapsules.filter { it !in profile.unlockedSpecies }
                     val nextUnlocked = (profile.unlockedSpecies + distinctCapsules).distinct()
                     repository.updateUnlocks(
                         userId = currentUserId,
@@ -612,7 +613,7 @@ class PuffleViewModel(
                         unlockedOutfits = profile.unlockedOutfits,
                         discoveredMutations = profile.discoveredMutations
                     )
-                    distinctCapsules.forEach { spId ->
+                    newlyUnlocked.forEach { spId ->
                         val spec = GameCatalog.getSpecies(spId)
                         val newPet = GeneticsEngine.createStarterPet(
                             userId = currentUserId,
