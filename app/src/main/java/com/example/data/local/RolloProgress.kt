@@ -29,6 +29,23 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_TIPS_SEEN = "tips_seen"
         const val KEY_RUN_SNAPSHOT = "run_snapshot"
         const val KEY_LEVEL_BEST_PREFIX = "level_best_"
+
+        /** Pure merge of offline/online Rollo Rush career values: max of each field. */
+        fun mergeCareerBests(
+            onlineBest: Long,
+            onlineRuns: Long,
+            offlineBest: Long,
+            offlineRuns: Long
+        ): Pair<Long, Long> =
+            Pair(maxOf(onlineBest, offlineBest), maxOf(onlineRuns, offlineRuns))
+
+        /** True when the offline values are ahead of the online ones and a write is needed. */
+        fun needsCareerSync(
+            onlineBest: Long,
+            onlineRuns: Long,
+            offlineBest: Long,
+            offlineRuns: Long
+        ): Boolean = offlineBest > onlineBest || offlineRuns > onlineRuns
     }
 
     val bestDistanceMeters: Long

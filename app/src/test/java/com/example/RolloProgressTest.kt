@@ -96,6 +96,51 @@ class RolloProgressTest {
     }
 
     @Test
+    fun careerMergeUsesMaxForBestsAndRuns() {
+        val (best, runs) = RolloProgress.mergeCareerBests(
+            onlineBest = 100L, onlineRuns = 5L,
+            offlineBest = 250L, offlineRuns = 3L
+        )
+        assertEquals(250L, best)
+        assertEquals(5L, runs)
+
+        val (best2, runs2) = RolloProgress.mergeCareerBests(
+            onlineBest = 100L, onlineRuns = 5L,
+            offlineBest = 50L, offlineRuns = 9L
+        )
+        assertEquals(100L, best2)
+        assertEquals(9L, runs2)
+    }
+
+    @Test
+    fun careerSyncNeededOnlyWhenOfflineAhead() {
+        assertFalse(
+            RolloProgress.needsCareerSync(
+                onlineBest = 200L, onlineRuns = 10L,
+                offlineBest = 100L, offlineRuns = 5L
+            )
+        )
+        assertTrue(
+            RolloProgress.needsCareerSync(
+                onlineBest = 100L, onlineRuns = 5L,
+                offlineBest = 200L, offlineRuns = 5L
+            )
+        )
+        assertTrue(
+            RolloProgress.needsCareerSync(
+                onlineBest = 100L, onlineRuns = 5L,
+                offlineBest = 100L, offlineRuns = 9L
+            )
+        )
+        assertFalse(
+            RolloProgress.needsCareerSync(
+                onlineBest = 100L, onlineRuns = 5L,
+                offlineBest = 100L, offlineRuns = 5L
+            )
+        )
+    }
+
+    @Test
     fun dailyStreakAdvancesOnConsecutiveDays() {
         assertEquals(0, progress.dailyStreak)
         assertTrue(progress.completeDailyIfEligible(day = 10L, distanceMeters = 100L))

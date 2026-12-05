@@ -241,9 +241,19 @@ class PuffleViewModel(
                     OfflineSaveStore.clear(offlineSavePrefs)
                 } else if (rolloProgress != null) {
                     // No offline save: still sync career bests from RolloProgress.
-                    val mergedBest = maxOf(profile.bestRolloScore, rolloProgress.bestScore)
-                    val mergedRuns = maxOf(profile.totalRuns, rolloProgress.totalRuns.toLong())
-                    if (mergedBest != profile.bestRolloScore || mergedRuns != profile.totalRuns) {
+                    val (mergedBest, mergedRuns) = RolloProgress.mergeCareerBests(
+                        profile.bestRolloScore,
+                        profile.totalRuns,
+                        rolloProgress.bestScore,
+                        rolloProgress.totalRuns.toLong()
+                    )
+                    if (RolloProgress.needsCareerSync(
+                            profile.bestRolloScore,
+                            profile.totalRuns,
+                            rolloProgress.bestScore,
+                            rolloProgress.totalRuns.toLong()
+                        )
+                    ) {
                         repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
                     }
                 }
