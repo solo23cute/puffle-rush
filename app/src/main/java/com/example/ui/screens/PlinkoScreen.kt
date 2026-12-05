@@ -83,6 +83,9 @@ fun PlinkoScreen(
     var ballRow by remember { mutableIntStateOf(0) }   // 0..rows
     var ballGap by remember { mutableIntStateOf(0) }    // gap index within row
     var lastResult by remember { mutableStateOf<String?>(null) }
+    // Deterministic gating: a free pet/egg is granted every 4th drop.
+    var dropCount by remember { mutableIntStateOf(0) }
+    var freeDropCounter by remember { mutableIntStateOf(0) }
     val ballY = remember { Animatable(0f) }
     val ballX = remember { Animatable(0.5f) } // normalized 0..1
 
@@ -112,6 +115,8 @@ fun PlinkoScreen(
                 ballY.animateTo(r.toFloat(), tween(160))
             }
             delay(120)
+            dropCount++
+            freeDropCounter++
             val slotIndex = ballGap.coerceIn(0, slotCount - 1)
             val slot = slots[slotIndex]
             when (val r = slot.reward) {
@@ -126,22 +131,21 @@ fun PlinkoScreen(
                     lastResult = "You won ${r.amount} 🌸!"
                 }
                 PlinkoReward.MysteryPuffle -> {
-                    // Gate free pet drops to protect the economy: only ~25% roll.
-                    if (kotlin.random.Random.nextFloat() < 0.25f) {
+                    if (freeDropCounter % 4 == 0) {
                         viewModel.rollCapsuleUnlockPet(profile, coinCost = 0L)
-                        lastResult = "Mystery Puffle roll! 🎉"
+                        lastResult = "Mystery Puffle roll! (every 4th drop) 🎉"
                     } else {
                         viewModel.completeQuestReward(profile, "Plinko", 5L, 0L, null)
-                        lastResult = " consolation: 5 🌸"
+                        lastResult = "Consolation: 5 🌸 (free reward every 4th drop)"
                     }
                 }
                 is PlinkoReward.SpeciesEgg -> {
-                    if (kotlin.random.Random.nextFloat() < 0.25f) {
+                    if (freeDropCounter % 4 == 0) {
                         viewModel.grantPlinkoEgg(profile, r.speciesId)
-                        lastResult = "Species Egg! 🥚"
+                        lastResult = "Species Egg! (every 4th drop) 🥚"
                     } else {
                         viewModel.completeQuestReward(profile, "Plinko", 5L, 0L, null)
-                        lastResult = "Consolation: 5 🌸"
+                        lastResult = "Consolation: 5 🌸 (free reward every 4th drop)"
                     }
                 }
             }
@@ -243,6 +247,12 @@ fun PlinkoScreen(
             Spacer(Modifier.height(8.dp))
         }
 
+        Text(
+            "Free pet/egg reward every 4th drop.",
+            color = Color(0xFF94A3B8),
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(4.dp))
         Button(
             onClick = { dropBall() },
             enabled = !dropping,
