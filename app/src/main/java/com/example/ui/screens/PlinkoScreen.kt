@@ -50,7 +50,6 @@ private data class PlinkoSlot(
 
 private sealed class PlinkoReward {
     data class CherryBlossoms(val amount: Int) : PlinkoReward()
-    data class Coins(val amount: Long) : PlinkoReward()
     data object MysteryPuffle : PlinkoReward()
     data class SpeciesEgg(val speciesId: String) : PlinkoReward()
 }
@@ -61,7 +60,6 @@ fun PlinkoScreen(
     viewModel: PuffleViewModel,
     onBack: () -> Unit
 ) {
-    var cherryBlossoms by remember(profile.cherryBlossoms) { mutableStateOf(profile.cherryBlossoms) }
     val scope = rememberCoroutineScope()
 
     val rows = 8
@@ -69,13 +67,13 @@ fun PlinkoScreen(
     val slots = remember {
         listOf(
             PlinkoSlot("5 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(5)),
-            PlinkoSlot("10 🪙", GoldCoin, PlinkoReward.Coins(10)),
+            PlinkoSlot("10 🌸", GoldCoin, PlinkoReward.CherryBlossoms(10)),
             PlinkoSlot("3 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(3)),
             PlinkoSlot("Mystery Puffle", Color(0xFFA78BFA), PlinkoReward.MysteryPuffle),
             PlinkoSlot("20 🌸", Color(0xFFFF6B9D), PlinkoReward.CherryBlossoms(20)),
             PlinkoSlot("Species Egg", MintGlow, PlinkoReward.SpeciesEgg("frost_puffle")),
             PlinkoSlot("8 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(8)),
-            PlinkoSlot("15 🪙", GoldCoin, PlinkoReward.Coins(15)),
+            PlinkoSlot("15 🌸", GoldCoin, PlinkoReward.CherryBlossoms(15)),
             PlinkoSlot("2 🌸", Color(0xFFFFB7C5), PlinkoReward.CherryBlossoms(2))
         )
     }
@@ -118,19 +116,14 @@ fun PlinkoScreen(
             val slot = slots[slotIndex]
             when (val r = slot.reward) {
                 is PlinkoReward.CherryBlossoms -> {
-                    viewModel.grantCherryBlossoms(profile, r.amount)
-                    cherryBlossoms += r.amount
-                    lastResult = "You won ${r.amount} Cherry Blossoms! 🌸"
-                }
-                is PlinkoReward.Coins -> {
                     viewModel.completeQuestReward(
                         profile = profile,
                         questTitle = "Plinko",
-                        rewardCoins = r.amount,
+                        rewardCoins = r.amount.toLong(),
                         rewardRp = 0L,
                         rewardEggSpeciesId = null
                     )
-                    lastResult = "You won ${r.amount} Coins! 🪙"
+                    lastResult = "You won ${r.amount} 🌸!"
                 }
                 PlinkoReward.MysteryPuffle -> {
                     viewModel.rollCapsuleUnlockPet(profile, coinCost = 0L)
@@ -162,7 +155,7 @@ fun PlinkoScreen(
             Text("Plinko", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
             Surface(color = Color(0xFFFFB7C5).copy(alpha = 0.25f), shape = RoundedCornerShape(50)) {
                 Text(
-                    text = "🌸 $cherryBlossoms",
+                    text = "🌸 ${profile.coins}",
                     color = Color(0xFFFFB7C5),
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
