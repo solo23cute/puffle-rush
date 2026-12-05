@@ -48,6 +48,9 @@ private data class PlinkoSlot(
     val reward: PlinkoReward
 )
 
+private const val PLINKO_PREFS = "plinko_progress"
+private const val KEY_DROP_COUNTER = "drop_counter"
+
 private sealed class PlinkoReward {
     data class CherryBlossoms(val amount: Int) : PlinkoReward()
     data object MysteryPuffle : PlinkoReward()
@@ -85,7 +88,11 @@ fun PlinkoScreen(
     var lastResult by remember { mutableStateOf<String?>(null) }
     // Deterministic gating: a free pet/egg is granted every 4th drop.
     var dropCount by remember { mutableIntStateOf(0) }
-    var freeDropCounter by remember { mutableIntStateOf(0) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var freeDropCounter by remember { mutableIntStateOf(
+        ctx.getSharedPreferences(PLINKO_PREFS, android.content.Context.MODE_PRIVATE)
+            .getInt(KEY_DROP_COUNTER, 0)
+    ) }
     val ballY = remember { Animatable(0f) }
     val ballX = remember { Animatable(0.5f) } // normalized 0..1
 
@@ -117,6 +124,8 @@ fun PlinkoScreen(
             delay(120)
             dropCount++
             freeDropCounter++
+            ctx.getSharedPreferences(PLINKO_PREFS, android.content.Context.MODE_PRIVATE)
+                .edit().putInt(KEY_DROP_COUNTER, freeDropCounter).apply()
             val slotIndex = ballGap.coerceIn(0, slotCount - 1)
             val slot = slots[slotIndex]
             when (val r = slot.reward) {
@@ -131,7 +140,7 @@ fun PlinkoScreen(
                     lastResult = "You won ${r.amount} 🌸!"
                 }
                 PlinkoReward.MysteryPuffle -> {
-                    if (freeDropCounter % 4 == 0) {
+                    if (PlinkoRules.shouldGrantFreeReward(freeDropCounter)) {
                         viewModel.rollCapsuleUnlockPet(profile, coinCost = 0L)
                         lastResult = "Mystery Puffle roll! (every 4th drop) 🎉"
                     } else {
@@ -140,7 +149,7 @@ fun PlinkoScreen(
                     }
                 }
                 is PlinkoReward.SpeciesEgg -> {
-                    if (freeDropCounter % 4 == 0) {
+                    if (PlinkoRules.shouldGrantFreeReward(freeDropCounter)) {
                         viewModel.grantPlinkoEgg(profile, r.speciesId)
                         lastResult = "Species Egg! (every 4th drop) 🥚"
                     } else {
