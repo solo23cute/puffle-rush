@@ -269,5 +269,21 @@ fun PlinkoScreen(
         ) {
             Text("Buy Mystery Pet Capsule (100 🌸)")
         }
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { viewModel.buyResearchPoints(profile, 25L, 75L) },
+            enabled = profile.coins >= 75L,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Buy 25 RP (75 🌸)")
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { viewModel.unlockCosmetic(profile, "acc_sparkle_trail", 150L) },
+            enabled = profile.coins >= 150L,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Unlock Sparkle Trail (150 🌸)")
+        }
     }
 }

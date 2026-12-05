@@ -584,6 +584,52 @@ class PuffleViewModel(
         }
     }
 
+    fun buyResearchPoints(profile: UserProfile, rpAmount: Long, cost: Long) {
+        if (profile.coins < cost) {
+            _feedbackEvents.tryEmit("Need $cost 🌸 for $rpAmount RP!")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateUnlocks(
+                currentUserId,
+                profile.coins - cost,
+                profile.researchPoints + rpAmount,
+                profile.unlockedSpecies,
+                profile.unlockedOutfits,
+                profile.discoveredMutations
+            ).onSuccess {
+                _feedbackEvents.tryEmit("+$rpAmount RP purchased!")
+            }.onFailure { err ->
+                _feedbackEvents.tryEmit(err.userMessage("RP purchase failed"))
+            }
+        }
+    }
+
+    fun unlockCosmetic(profile: UserProfile, outfitId: String, cost: Long) {
+        if (outfitId in profile.unlockedOutfits) {
+            _feedbackEvents.tryEmit("Already owned!")
+            return
+        }
+        if (profile.coins < cost) {
+            _feedbackEvents.tryEmit("Need $cost 🌸 for this cosmetic!")
+            return
+        }
+        viewModelScope.launch {
+            repository.updateUnlocks(
+                currentUserId,
+                profile.coins - cost,
+                profile.researchPoints,
+                profile.unlockedSpecies,
+                profile.unlockedOutfits + outfitId,
+                profile.discoveredMutations
+            ).onSuccess {
+                _feedbackEvents.tryEmit("Cosmetic unlocked!")
+            }.onFailure { err ->
+                _feedbackEvents.tryEmit(err.userMessage("Cosmetic unlock failed"))
+            }
+        }
+    }
+
     /** Grants a species egg without charging coins (used by Plinko rewards). */
     fun grantPlinkoEgg(profile: UserProfile, speciesId: String) {
         viewModelScope.launch {
