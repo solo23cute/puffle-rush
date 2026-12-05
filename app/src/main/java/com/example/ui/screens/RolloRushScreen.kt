@@ -693,7 +693,11 @@ fun RolloRushScreen(
                     elevatorTimer = (elevatorTimer - dt).coerceAtLeast(0f)
                     playerNormY = (elevatorTimer / ELEVATOR_DURATION) * ELEVATOR_HEIGHT
                     if (elevatorTimer <= 0f) {
-                        resetAndStart()
+                        if (onOpenPlinko != null) {
+                            onOpenPlinko()
+                        } else {
+                            resetAndStart()
+                        }
                     }
                 }
             }
