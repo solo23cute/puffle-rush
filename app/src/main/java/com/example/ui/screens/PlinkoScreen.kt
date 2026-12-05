@@ -126,12 +126,23 @@ fun PlinkoScreen(
                     lastResult = "You won ${r.amount} 🌸!"
                 }
                 PlinkoReward.MysteryPuffle -> {
-                    viewModel.rollCapsuleUnlockPet(profile, coinCost = 0L)
-                    lastResult = "Mystery Puffle roll! 🎉"
+                    // Gate free pet drops to protect the economy: only ~25% roll.
+                    if (kotlin.random.Random.nextFloat() < 0.25f) {
+                        viewModel.rollCapsuleUnlockPet(profile, coinCost = 0L)
+                        lastResult = "Mystery Puffle roll! 🎉"
+                    } else {
+                        viewModel.completeQuestReward(profile, "Plinko", 5L, 0L, null)
+                        lastResult = " consolation: 5 🌸"
+                    }
                 }
                 is PlinkoReward.SpeciesEgg -> {
-                    viewModel.grantPlinkoEgg(profile, r.speciesId)
-                    lastResult = "Species Egg! 🥚"
+                    if (kotlin.random.Random.nextFloat() < 0.25f) {
+                        viewModel.grantPlinkoEgg(profile, r.speciesId)
+                        lastResult = "Species Egg! 🥚"
+                    } else {
+                        viewModel.completeQuestReward(profile, "Plinko", 5L, 0L, null)
+                        lastResult = "Consolation: 5 🌸"
+                    }
                 }
             }
             delay(600)
@@ -249,6 +260,14 @@ fun PlinkoScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Buy Frost Puffle Egg (50 🌸)")
+        }
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { viewModel.rollCapsuleUnlockPet(profile, coinCost = 100L) },
+            enabled = profile.coins >= 100L,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Buy Mystery Pet Capsule (100 🌸)")
         }
     }
 }
