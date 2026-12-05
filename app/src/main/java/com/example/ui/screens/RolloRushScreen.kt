@@ -257,6 +257,7 @@ fun RolloRushScreen(
     val todayModifier = remember { DailyModifier.forDay(todayDay) }
     var dailyDone by remember { mutableStateOf(progressStore.dailyDoneOn(todayDay)) }
     var lastRunSummary by remember { mutableStateOf<RolloRunSummary?>(null) }
+    var killedByHazard by remember { mutableStateOf<RolloHazardKind?>(null) }
     var reduceMotion by remember { mutableStateOf(progressStore.reduceMotion) }
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
     var tipsSeen by remember { mutableStateOf(progressStore.tipsSeen) }
@@ -529,6 +530,7 @@ fun RolloRushScreen(
         hygieneGained = 0L
         happinessGained = 0L
         lastRunSummary = null
+        killedByHazard = null
         statusBanner = "Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title}! Bounce at ${currentLevel.goalMeters}m!"
         SoundEngine.play(SoundEffect.UI_CONFIRM)
         addCallout("LAUNCH!", GoldCoin, 0.24f, 0.40f)
@@ -573,6 +575,7 @@ fun RolloRushScreen(
             capsulesCaught = caughtCapsuleSpecies.size,
             nearMisses = nearMisses,
             bestCombo = bestComboThisRun,
+            killedBy = killedByHazard,
             isNewBestDistance = record.isNewBestDistance && distanceMeters > 0L,
             bestDistanceMeters = record.bestDistanceMeters
         )
@@ -1179,6 +1182,7 @@ fun RolloRushScreen(
                             ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.24f, 0.68f)
                             addCallout("HIT! -${lostPts} PTS", CoralPop, 0.26f, 0.56f)
                             statusBanner = "HIT OBSTACLE! -${lostPts} pts • Game Over!"
+                            killedByHazard = h.kind
                                                          hapticTap()
                              finishAndSaveRun(victoryBank = false)
                             break

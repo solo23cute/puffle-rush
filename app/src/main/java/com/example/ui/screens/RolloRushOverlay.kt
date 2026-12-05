@@ -457,6 +457,13 @@ internal fun RolloRunSummaryCard(summary: RolloRunSummary) {
                 RunSummaryStat("Near misses", "${summary.nearMisses}", MintGlow, Modifier.weight(1f))
                 RunSummaryStat("Best combo", "${summary.bestCombo}x", GoldCoin, Modifier.weight(1f))
             }
+            summary.killedBy?.let { cause ->
+                Text(
+                    "Cause: ${cause.name.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}",
+                    color = CoralPop,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
 
             Text(
                 if (summary.isNewBestDistance) {

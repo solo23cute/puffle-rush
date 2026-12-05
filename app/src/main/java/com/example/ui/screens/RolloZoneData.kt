@@ -122,6 +122,7 @@ internal data class RolloRunSummary(
     val capsulesCaught: Int,
     val nearMisses: Int = 0,
     val bestCombo: Int = 0,
+    val killedBy: RolloHazardKind? = null,
     val isNewBestDistance: Boolean,
     val bestDistanceMeters: Long
 )
