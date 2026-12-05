@@ -1705,12 +1705,22 @@ fun RolloRushScreen(
                                     style = MaterialTheme.typography.headlineSmall,
                                     modifier = Modifier.graphicsLayer(scaleX = titleScale, scaleY = titleScale)
                                 )
-                                Image(
-                                    painter = painterResource(id = R.drawable.puffle_mascot),
-                                    contentDescription = "Rollo mascot",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(96.dp)
-                                )
+                                // Sprite Puffle mascot (2D slice): round blue body, sparkling eyes, leaf sprout.
+                                Canvas(modifier = Modifier.size(96.dp)) {
+                                    val r = size.minDimension / 2f
+                                    val center = Offset(size.width / 2f, size.height / 2f)
+                                    // body
+                                    drawCircle(Color(0xFF60A5FA), r * 0.9f, center)
+                                    drawCircle(Color(0xFF93C5FD).copy(alpha = 0.6f), r * 0.7f, center + Offset(-r * 0.15f, -r * 0.15f))
+                                    // eyes
+                                    drawCircle(Color.White, r * 0.18f, center + Offset(-r * 0.22f, -r * 0.1f))
+                                    drawCircle(Color.White, r * 0.18f, center + Offset(r * 0.22f, -r * 0.1f))
+                                    drawCircle(Color(0xFF1E3A8A), r * 0.09f, center + Offset(-r * 0.22f, -r * 0.1f))
+                                    drawCircle(Color(0xFF1E3A8A), r * 0.09f, center + Offset(r * 0.22f, -r * 0.1f))
+                                    // leaf sprout
+                                    drawLine(Color(0xFF22C55E), center + Offset(0f, -r * 0.85f), center + Offset(-r * 0.15f, -r * 1.15f), strokeWidth = 6f)
+                                    drawLine(Color(0xFF22C55E), center + Offset(0f, -r * 0.85f), center + Offset(r * 0.15f, -r * 1.15f), strokeWidth = 6f)
+                                }
                                 if (runnerState != RunnerState.ELEVATOR) {
                                     Text(
                                         text = "Lv.${stageLevel.levelNumber} best: ${levelBestDistance}m",
