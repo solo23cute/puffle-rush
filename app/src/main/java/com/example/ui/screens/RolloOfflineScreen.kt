@@ -410,9 +410,12 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                         } else {
                             val raw = existing.xp + xpGain
                             existing.copy(
-                                hunger = (existing.hunger - 8L + hungerGain).coerceIn(10L, 100L),
-                                hygiene = (existing.hygiene - 6L + hygieneGain).coerceIn(10L, 100L),
-                                happiness = (existing.happiness + 12L + happinessGain).coerceIn(0L, 100L),
+                                // Offline has no time-based pet-decay model (online subtracts decay
+                                // here); see the parity audit. Clamp the base stat first to match
+                                // online's intermediate clamp, then apply the run deltas.
+                                hunger = ((existing.hunger).coerceIn(0L, 100L) - 8L + hungerGain).coerceIn(10L, 100L),
+                                hygiene = ((existing.hygiene).coerceIn(0L, 100L) - 6L + hygieneGain).coerceIn(10L, 100L),
+                                happiness = ((existing.happiness).coerceIn(0L, 100L) + 12L + happinessGain).coerceIn(0L, 100L),
                                 xp = raw % 100L,
                                 level = (existing.level + raw / 100L).coerceAtMost(100L)
                             )
