@@ -229,7 +229,13 @@ class PuffleViewModel(
                     if (mergedBest != profile.bestRolloScore || mergedRuns != profile.totalRuns) {
                         repository.syncRolloCareer(currentUserId, mergedBest, mergedRuns)
                     }
-                    offlineSave.pets.forEach { repository.createDirectPet(currentUserId, it) }
+                    // Avoid duplicating pets/eggs that already exist online (e.g. replayed saves).
+                    val onlinePets = petsFlow.first()
+                    val onlineEggs = eggsFlow.first()
+                    offlineSave.pets.forEach { offlinePet ->
+                        val alreadyExists = onlinePets.any { it.speciesId == offlinePet.speciesId && it.name == offlinePet.name }
+                        if (!alreadyExists) repository.createDirectPet(currentUserId, offlinePet)
+                    }
                     val mergedProfile = profile.copy(
                         coins = mergedCoins,
                         researchPoints = mergedRp,
@@ -239,7 +245,10 @@ class PuffleViewModel(
                         bestRolloScore = mergedBest,
                         totalRuns = mergedRuns
                     )
-                    offlineSave.eggs.forEach { repository.createEgg(currentUserId, it, mergedCoins, mergedProfile) }
+                    offlineSave.eggs.forEach { offlineEgg ->
+                        val alreadyExists = onlineEggs.any { it.previewSpeciesId == offlineEgg.previewSpeciesId && it.eggName == offlineEgg.eggName }
+                        if (!alreadyExists) repository.createEgg(currentUserId, offlineEgg, mergedCoins, mergedProfile)
+                    }
                     OfflineSaveStore.clear(offlineSavePrefs)
                 } else if (rolloProgress != null) {
                     // No offline save: still sync career bests from RolloProgress.
