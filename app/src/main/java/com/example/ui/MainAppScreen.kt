@@ -561,6 +561,12 @@ fun MainAppScreen(
                                                 ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
                                                 shopOpen = true
                                                 currentTab = PuffleTab.SANCTUARY
+                                            },
+                                            onOpenPlinko = {
+                                                SoundEngine.play(SoundEffect.DASH_BURST)
+                                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, 0.5f, 0.78f)
+                                                shopOpen = true
+                                                currentTab = PuffleTab.PLINKO
                                             }
                                         )
                                     }

@@ -95,7 +95,8 @@ internal fun RolloHubCareAndUnlockStrip(
     onCareAction: (PetRecord, CareAction) -> Unit,
     onCrackMysteryCapsule: () -> Unit,
     onEnterSanctuary: () -> Unit,
-    onOpenShop: (() -> Unit)? = null
+    onOpenShop: (() -> Unit)? = null,
+    onOpenPlinko: (() -> Unit)? = null
 ) {
     Card(
         shape = MaterialTheme.shapes.medium,
@@ -159,6 +160,22 @@ internal fun RolloHubCareAndUnlockStrip(
                         Icon(Icons.Filled.Pets, contentDescription = "Roll to Interlevel Sanctuary", modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Levels", maxLines = 1)
+                    }
+                }
+
+                if (onOpenPlinko != null) {
+                    OutlinedButton(
+                        onClick = {
+                            SoundEngine.play(SoundEffect.DASH_BURST)
+                            onOpenPlinko()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.height(48.dp).testTag("open_plinko_button")
+                    ) {
+                        Icon(Icons.Filled.CardGiftcard, contentDescription = "Open Plinko", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Plinko", maxLines = 1)
                     }
                 }
 

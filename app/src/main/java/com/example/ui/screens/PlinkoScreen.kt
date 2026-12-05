@@ -239,5 +239,16 @@ fun PlinkoScreen(
         ) {
             Text(if (dropping) "Dropping..." else "Drop Ball")
         }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Spend 🌸", style = MaterialTheme.typography.titleSmall, color = Color.White)
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { viewModel.buySpeciesEgg(profile, "frost_puffle") },
+            enabled = profile.coins >= 50L,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Buy Frost Puffle Egg (50 🌸)")
+        }
     }
 }

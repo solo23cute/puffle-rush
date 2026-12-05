@@ -161,6 +161,7 @@ fun RolloRushScreen(
     ) -> Unit,
     onEnterSanctuary: () -> Unit = {},
     onOpenShop: (() -> Unit)? = null,
+    onOpenPlinko: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (activePet == null) {
@@ -1317,7 +1318,8 @@ fun RolloRushScreen(
                     onCareAction = onCareAction,
                     onCrackMysteryCapsule = onCrackMysteryCapsule,
                     onEnterSanctuary = onEnterSanctuary,
-                    onOpenShop = onOpenShop
+                    onOpenShop = onOpenShop,
+                    onOpenPlinko = onOpenPlinko
                 )
                 }
             } else {
