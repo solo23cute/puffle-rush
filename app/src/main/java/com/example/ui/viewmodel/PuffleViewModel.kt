@@ -578,7 +578,7 @@ class PuffleViewModel(
     ) {
         viewModelScope.launch {
             val (hDecay, hyDecay, haDecay) = _petDecayMap.value[pet.id] ?: Triple(0L, 0L, 0L)
-            val totalCoinsEarned = coinsCollected.coerceAtLeast(10L)
+            val totalCoinsEarned = coinsCollected
             val rpEarned = (runScore / 65L).coerceIn(5L, 90L)
             val nextHunger = ((pet.hunger - hDecay).coerceIn(0L, 100L) - 8L + careHungerGain).coerceIn(10L, 100L)
             val nextHygiene = ((pet.hygiene - hyDecay).coerceIn(0L, 100L) - 6L + careHygieneGain).coerceIn(10L, 100L)

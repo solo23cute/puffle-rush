@@ -374,7 +374,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                     }
                 },
                 onRunCompleted = { pet, runScore, coinsCollected, hungerGain, hygieneGain, happinessGain, capsuleSpeciesIds ->
-                    val earnedCoins = coinsCollected.coerceAtLeast(10L)
+                    val earnedCoins = coinsCollected
                     val earnedRp = (runScore / 65L).coerceIn(5L, 90L)
                     profile = profile.copy(
                         coins = profile.coins + earnedCoins,

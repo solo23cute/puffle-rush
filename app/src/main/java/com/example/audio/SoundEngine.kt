@@ -1,5 +1,7 @@
 package com.example.audio
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -48,8 +50,13 @@ enum class SoundEffect {
 }
 
 object SoundEngine {
+    internal const val PREFS_NAME = "sound_settings"
+    internal const val KEY_MUTE_ALL = "mute_all"
+    internal const val KEY_MUSIC_ENABLED = "music_enabled"
+
     private const val SAMPLE_RATE = 22050
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var prefs: SharedPreferences? = null
 
     private val _isMuted = MutableStateFlow(false)
     val isMuted: StateFlow<Boolean> = _isMuted.asStateFlow()
@@ -60,34 +67,47 @@ object SoundEngine {
     private var musicJob: Job? = null
     private var musicShouldRun = false
 
-    fun toggleMute() {
-        _isMuted.value = !_isMuted.value
-        if (_isMuted.value) {
-            stopMusicLoopOnly()
-        } else if (musicShouldRun && _isMusicEnabled.value) {
-            launchMusicLoop()
-        }
+    /** Restores the persisted mute choice; called once at app start before any playback. */
+    fun initialize(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _isMuted.value = prefs?.getBoolean(KEY_MUTE_ALL, false) ?: false
+        _isMusicEnabled.value = prefs?.getBoolean(KEY_MUSIC_ENABLED, true) ?: true
+        syncMusicWithSettings()
     }
 
-    fun toggleMusic() {
-        _isMusicEnabled.value = !_isMusicEnabled.value
-        if (_isMusicEnabled.value && !_isMuted.value && musicShouldRun) {
-            launchMusicLoop()
-        } else {
-            stopMusicLoopOnly()
-        }
+    fun setMuted(muted: Boolean) {
+        _isMuted.value = muted
+        prefs?.edit()?.putBoolean(KEY_MUTE_ALL, muted)?.apply()
+        syncMusicWithSettings()
     }
+
+    fun toggleMute() = setMuted(!_isMuted.value)
+
+    fun setMusicEnabled(enabled: Boolean) {
+        _isMusicEnabled.value = enabled
+        prefs?.edit()?.putBoolean(KEY_MUSIC_ENABLED, enabled)?.apply()
+        syncMusicWithSettings()
+    }
+
+    fun toggleMusic() = setMusicEnabled(!_isMusicEnabled.value)
 
     fun startBackgroundMusic() {
         musicShouldRun = true
-        if (!_isMuted.value && _isMusicEnabled.value) {
-            launchMusicLoop()
-        }
+        syncMusicWithSettings()
     }
 
     fun stopBackgroundMusic() {
         musicShouldRun = false
-        stopMusicLoopOnly()
+        syncMusicWithSettings()
+    }
+
+    /** Starts or stops the loop so playback matches the current run/mute/music flags. */
+    private fun syncMusicWithSettings() {
+        if (musicShouldRun && !_isMuted.value && _isMusicEnabled.value) {
+            launchMusicLoop()
+        } else {
+            stopMusicLoopOnly()
+        }
     }
 
     private fun stopMusicLoopOnly() {

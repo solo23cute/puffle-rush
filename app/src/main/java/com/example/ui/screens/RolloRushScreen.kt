@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,31 +39,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.LocalDrink
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restaurant
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -83,26 +77,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import kotlin.math.cos
-import kotlin.math.max
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -116,6 +103,8 @@ import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
 import com.example.ui.model.PuffleState
 import com.example.data.local.RolloProgress
+import com.example.data.local.RolloRunSnapshot
+import com.example.data.local.RolloRunSnapshotCodec
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.UserProfile
 import com.example.domain.DailyChallenge
@@ -128,7 +117,6 @@ import com.example.domain.PowerUpTimers
 import com.example.domain.TrailStyle
 import com.example.ui.components.BurstStyle
 import com.example.ui.components.ParticleBus
-import com.example.ui.components.PuffleAvatarCanvas
 import com.example.ui.components.rememberSelectedTrail
 import com.example.ui.theme.CoralPop
 import com.example.ui.theme.CyanPulse
@@ -139,159 +127,11 @@ import com.example.ui.viewmodel.CareAction
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.random.Random
-
-private enum class RunnerState { READY, ELEVATOR, RUNNING, FINISHED }
-
-private const val ELEVATOR_DURATION = 1.2f
-private const val ELEVATOR_HEIGHT = 220f
-private const val ELEVATOR_PLATFORM_HALF = 34f
-private const val ELEVATOR_PLATFORM_HEIGHT = 8f
-private const val ELEVATOR_PLATFORM_BASE = 4f
-private const val ELEVATOR_PLATFORM_Y_OFFSET = 26f
-
-private enum class PickupKind {
-    COIN,
-    STAR_GEM,
-    BERRY_FOOD,
-    SOAP_BUBBLE,
-    HAPPY_STAR,
-    SKY_RING,
-    JELLY_SPRING,
-    PET_CAPSULE,
-    POWER_JUICE,
-    ROLL_CHARGE,
-    POWER_UP
-}
-
-private data class RolloZoneTheme(
-    val name: String,
-    val biomeName: String,
-    val skyTop: Color,
-    val skyBottom: Color,
-    val mountainColor: Color,
-    val hillTop: Color,
-    val hillBottom: Color,
-    val ridgeAccent: Color
-)
-
-private fun levelToZoneTheme(level: SanctuaryLevel, lap: Int): RolloZoneTheme {
-    // Biome pack: distinct palettes per level band (Meadow / Forest / Crystal / Candy / Desert / Ocean / Snow / Neon)
-    val biome = when (level.levelNumber) {
-        in 1..2 -> 0   // Meadow
-        in 3..4 -> 1   // Forest
-        in 5..6 -> 2   // Crystal
-        in 7..8 -> 3   // Candy
-        in 9..10 -> 4  // Desert
-        in 11..12 -> 5 // Ocean
-        in 13..14 -> 6 // Snow
-        else -> 7      // Neon
-    }
-    val biomeName = when (biome) {
-        0 -> "Meadow"; 1 -> "Forest"; 2 -> "Crystal"; 3 -> "Candy"
-        4 -> "Desert"; 5 -> "Ocean"; 6 -> "Snow"; else -> "Neon"
-    }
-    val palette = when (biome) {
-        0 -> listOf(Color(0xFFE0F2FE), Color(0xFFFCE7F3), Color(0xFFC4B5FD), Color(0xFFA7F3D0), Color(0xFFFDE68A), Color(0xFFF9A8D4))
-        1 -> listOf(Color(0xFFD1FAE5), Color(0xFFDCFCE7), Color(0xFF6EE7B7), Color(0xFF34D399), Color(0xFFA7F3D0), Color(0xFF6EE7B7))
-        2 -> listOf(Color(0xFFEDE9FE), Color(0xFFDDD6FE), Color(0xFFA78BFA), Color(0xFFC4B5FD), Color(0xFFE9D5FF), Color(0xFFC084FC))
-        3 -> listOf(Color(0xFFFCE7F3), Color(0xFFFDF2F8), Color(0xFFF9A8D4), Color(0xFFFBCFE8), Color(0xFFFDE68A), Color(0xFFF472B6))
-        4 -> listOf(Color(0xFFFEF3C7), Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFFBBF24), Color(0xFFFDE68A), Color(0xFFF97316))
-        5 -> listOf(Color(0xFFDBEAFE), Color(0xFFBFDBFE), Color(0xFF60A5FA), Color(0xFF38BDF8), Color(0xFF7DD3FC), Color(0xFF0EA5E9))
-        6 -> listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0), Color(0xFFCBD5E1), Color(0xFFE0F2FE), Color(0xFFF8FAFC), Color(0xFF93C5FD))
-        else -> listOf(Color(0xFF1E1B4B), Color(0xFF312E81), Color(0xFF8B5CF6), Color(0xFF22D3EE), Color(0xFFA78BFA), Color(0xFFF472B6))
-    }
-    val skyTop = palette[0]
-    val skyBottom = palette[1]
-    val mountain = palette[2]
-    val hillTop = palette[3]
-    val hillBottom = palette[4]
-    val ridge = palette[5]
-    return RolloZoneTheme(
-        name = if (lap > 1) "Lv.${level.levelNumber} ${level.title} (Lap $lap)" else "Lv.${level.levelNumber}: ${level.title}",
-        biomeName = biomeName,
-        skyTop = skyTop,
-        skyBottom = skyBottom,
-        mountainColor = mountain.copy(alpha = 0.62f),
-        hillTop = hillTop,
-        hillBottom = hillBottom,
-        ridgeAccent = ridge
-    )
-}
-
-private fun nightAmount(phase: Float): Float =
-    ((1f - cos(phase * 2f * PI.toFloat())) / 2f).coerceIn(0f, 1f)
-
-private data class RolloPickup(
-    var x: Float,
-    var y: Float,
-    val kind: PickupKind,
-    val speciesRewardId: String? = null,
-    val juiceReward: PowerJuice? = null,
-    val powerUp: PowerUpKind? = null,
-    var collected: Boolean = false
-)
-
-internal enum class RolloHazardKind { CRATE, SPIKE, ENEMY, BOUNCE, SLIME, OVERHEAD }
-
-internal val rolloutLanes = listOf(-1, 0, 1)
-
-internal fun hazardKindForBiome(biome: String, roll: Float): RolloHazardKind {
-    val table: List<Pair<Float, RolloHazardKind>> = when (biome) {
-        "Forest" -> listOf(0.20f to RolloHazardKind.CRATE, 0.36f to RolloHazardKind.SPIKE, 0.50f to RolloHazardKind.ENEMY, 0.72f to RolloHazardKind.BOUNCE, 0.86f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        "Crystal" -> listOf(0.18f to RolloHazardKind.CRATE, 0.52f to RolloHazardKind.SPIKE, 0.66f to RolloHazardKind.ENEMY, 0.78f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        "Desert" -> listOf(0.42f to RolloHazardKind.CRATE, 0.58f to RolloHazardKind.SPIKE, 0.72f to RolloHazardKind.ENEMY, 0.86f to RolloHazardKind.BOUNCE, 0.93f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        "Snow" -> listOf(0.30f to RolloHazardKind.CRATE, 0.55f to RolloHazardKind.SPIKE, 0.68f to RolloHazardKind.ENEMY, 0.82f to RolloHazardKind.BOUNCE, 0.90f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        "Ocean" -> listOf(0.22f to RolloHazardKind.CRATE, 0.40f to RolloHazardKind.SPIKE, 0.58f to RolloHazardKind.ENEMY, 0.74f to RolloHazardKind.BOUNCE, 0.86f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        "Neon" -> listOf(0.20f to RolloHazardKind.CRATE, 0.38f to RolloHazardKind.SPIKE, 0.60f to RolloHazardKind.ENEMY, 0.76f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-        else -> listOf(0.25f to RolloHazardKind.CRATE, 0.45f to RolloHazardKind.SPIKE, 0.62f to RolloHazardKind.ENEMY, 0.75f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
-    }
-    return table.firstOrNull { roll < it.first }?.second ?: table.last().second
-}
-
-/** Picks a lane for a new hazard, never repeating the previous hazard's lane. */
-internal fun hazardLaneForSpawn(lastLane: Int, random: kotlin.random.Random = kotlin.random.Random.Default): Int {
-    val candidates = rolloutLanes.filter { it != lastLane }
-    return candidates[random.nextInt(candidates.size)]
-}
-
-/**
- * Distance (in arena units) between hazard spawns. Scales gently with speed so
- * higher speeds leave a comparable reaction window instead of clustering hazards.
- */
-internal fun hazardSpawnIntervalMeters(speed: Float): Float =
-    (0.55f + speed * 0.30f).coerceIn(0.66f, 0.95f)
-
-private data class RolloHazard(
-    var x: Float,
-    var width: Float,
-    var height: Float,
-    val kind: RolloHazardKind,
-    val lane: Int = 0,
-    var smashed: Boolean = false,
-    var passed: Boolean = false
-)
-
-private data class FloatingCallout(
-    val id: Long,
-    val text: String,
-    val color: Color,
-    var normX: Float,
-    var normY: Float,
-    var life: Float = 1.0f
-)
-
-private data class RolloRunSummary(
-    val distanceMeters: Long,
-    val score: Long,
-    val coinsCollected: Long,
-    val capsulesCaught: Int,
-    val isNewBestDistance: Boolean,
-    val bestDistanceMeters: Long
-)
 
 @Composable
 fun RolloRushScreen(
@@ -420,6 +260,7 @@ fun RolloRushScreen(
     var hapticsEnabled by remember { mutableStateOf(progressStore.hapticsEnabled) }
     var tipsSeen by remember { mutableStateOf(progressStore.tipsSeen) }
     var showOrbGuide by remember { mutableStateOf(false) }
+    val isSoundMuted by SoundEngine.isMuted.collectAsState()
 
     LaunchedEffect(reduceMotion) { ParticleBus.motionEnabled = !reduceMotion }
     LaunchedEffect(bestDistance) {
@@ -459,6 +300,160 @@ fun RolloRushScreen(
     val stageLevel = remember(stageLevelNumber) { GameCatalog.getLevel(stageLevelNumber) }
     val currentZone = remember(stageLevel, endlessLap) { levelToZoneTheme(stageLevel, endlessLap) }
 
+    fun currentRunSnapshot(): RolloRunSnapshot = RolloRunSnapshot(
+        petId = activePet.id,
+        levelNumber = currentLevel.levelNumber,
+        stageLevelNumber = stageLevelNumber,
+        endlessLap = endlessLap,
+        levelStartMeters = levelStartMeters,
+        nextLevelGoalMeters = nextLevelGoalMeters,
+        nextMilestoneMeters = nextMilestoneMeters,
+        worldScroll = worldScroll,
+        distanceMeters = distanceMeters,
+        playerNormY = playerNormY,
+        playerLane = playerLane,
+        playerVelY = playerVelY,
+        rollMomentum = rollMomentum,
+        feverCharge = feverCharge,
+        feverTimer = feverTimer,
+        jumpsUsed = jumpsUsed,
+        rollAngle = rollAngle,
+        dashTimer = dashTimer,
+        dashCooldown = dashCooldown,
+        bonusRolls = bonusRolls,
+        shieldReady = shieldReady,
+        shieldRecharge = shieldRecharge,
+        powerUpsCollected = powerUpsCollected,
+        perfectCombo = perfectCombo,
+        nearMisses = nearMisses,
+        maxAirThisJump = maxAirThisJump,
+        cameraElevation = cameraElevation,
+        dayNightPhase = dayNightPhase,
+        elevatorTimer = elevatorTimer,
+        isSliding = isSliding,
+        slideTimer = slideTimer,
+        score = score,
+        lastLostPoints = lastLostPoints,
+        coinsCollected = coinsCollected,
+        hungerGained = hungerGained,
+        hygieneGained = hygieneGained,
+        happinessGained = happinessGained,
+        levelsClearedInRun = levelsClearedInRun,
+        statusBanner = statusBanner,
+        caughtCapsuleSpecies = caughtCapsuleSpecies.toList(),
+        hazards = hazards.map { it.copy() },
+        pickups = pickups.map { it.copy() }
+    )
+
+    fun pauseRun() {
+        progressStore.runSnapshot = RolloRunSnapshotCodec.encode(currentRunSnapshot())
+        runnerState = RunnerState.PAUSED
+    }
+
+    fun resumeRun() {
+        runnerState = RunnerState.RUNNING
+    }
+
+    /** Clears per-run entities and inputs without touching score, position or runner state. */
+    fun resetRunEntities() {
+        isHoldingDive = false
+        isSliding = false
+        slideTimer = 0f
+        powerUpSpawner.reset()
+        powerTimers = PowerUpTimers()
+        caughtCapsuleSpecies.clear()
+        pickups.clear()
+        hazards.clear()
+        trailPoints.clear()
+        callouts.clear()
+    }
+
+    fun applyRestoredRun(snapshot: RolloRunSnapshot) {
+        stageLevelNumber = snapshot.stageLevelNumber
+        endlessLap = snapshot.endlessLap
+        levelStartMeters = snapshot.levelStartMeters
+        nextLevelGoalMeters = snapshot.nextLevelGoalMeters
+        nextMilestoneMeters = snapshot.nextMilestoneMeters
+        worldScroll = snapshot.worldScroll
+        distanceMeters = snapshot.distanceMeters
+        playerNormY = snapshot.playerNormY
+        playerLane = snapshot.playerLane
+        playerVelY = snapshot.playerVelY
+        rollMomentum = snapshot.rollMomentum
+        feverCharge = snapshot.feverCharge
+        feverTimer = snapshot.feverTimer
+        jumpsUsed = snapshot.jumpsUsed
+        rollAngle = snapshot.rollAngle
+        dashTimer = snapshot.dashTimer
+        dashCooldown = snapshot.dashCooldown
+        bonusRolls = snapshot.bonusRolls
+        shieldReady = snapshot.shieldReady
+        shieldRecharge = snapshot.shieldRecharge
+        powerUpsCollected = snapshot.powerUpsCollected
+        perfectCombo = snapshot.perfectCombo
+        nearMisses = snapshot.nearMisses
+        maxAirThisJump = snapshot.maxAirThisJump
+        cameraElevation = snapshot.cameraElevation
+        dayNightPhase = snapshot.dayNightPhase
+        elevatorTimer = snapshot.elevatorTimer
+        score = snapshot.score
+        lastLostPoints = snapshot.lastLostPoints
+        coinsCollected = snapshot.coinsCollected
+        hungerGained = snapshot.hungerGained
+        hygieneGained = snapshot.hygieneGained
+        happinessGained = snapshot.happinessGained
+        levelsClearedInRun = snapshot.levelsClearedInRun
+        statusBanner = snapshot.statusBanner
+        resetRunEntities()
+        caughtCapsuleSpecies.addAll(snapshot.caughtCapsuleSpecies)
+        hazards.addAll(snapshot.hazards)
+        pickups.addAll(snapshot.pickups)
+        isSliding = snapshot.isSliding
+        slideTimer = snapshot.slideTimer
+        dragAccum = 0f
+        verticalDragAccum = 0f
+        laneSwipeConsumed = false
+        wasAirborne = false
+        cloudSoarTriggeredThisJump = false
+        runnerState = RunnerState.PAUSED
+    }
+
+    // Pause an in-progress run and snapshot it when the app leaves the foreground.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (runnerState == RunnerState.RUNNING) pauseRun()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (runnerState == RunnerState.PAUSED) resumeRun()
+    }
+
+    // Cold start after a process kill: re-select the saved pet/level, then restore the run
+    // once the parent state has settled so keyed remembers don't overwrite it.
+    var pendingRestore by remember { mutableStateOf<RolloRunSnapshot?>(null) }
+    LaunchedEffect(Unit) {
+        if (runnerState != RunnerState.READY) return@LaunchedEffect
+        val raw = progressStore.runSnapshot ?: return@LaunchedEffect
+        val snapshot = RolloRunSnapshotCodec.decode(raw)
+        if (snapshot == null) {
+            progressStore.clearRunSnapshot()
+            return@LaunchedEffect
+        }
+        if (pets.none { it.id == snapshot.petId }) {
+            progressStore.clearRunSnapshot()
+            return@LaunchedEffect
+        }
+        if (activePet.id != snapshot.petId) onSelectPet(snapshot.petId)
+        if (currentLevel.levelNumber != snapshot.levelNumber) onSelectLevel(snapshot.levelNumber)
+        pendingRestore = snapshot
+    }
+    LaunchedEffect(pendingRestore, activePet.id, currentLevel.levelNumber) {
+        val snapshot = pendingRestore ?: return@LaunchedEffect
+        if (snapshot.petId != activePet.id || snapshot.levelNumber != currentLevel.levelNumber) {
+            return@LaunchedEffect
+        }
+        applyRestoredRun(snapshot)
+        pendingRestore = null
+    }
+
     fun addCallout(text: String, color: Color, nx: Float = 0.24f, ny: Float = 0.52f) {
         calloutSeq++
         callouts.add(FloatingCallout(calloutSeq, text, color, nx, ny, 1.0f))
@@ -485,6 +480,8 @@ fun RolloRushScreen(
     }
 
     fun resetAndStart() {
+        progressStore.clearRunSnapshot()
+        resetRunEntities()
         runnerState = RunnerState.RUNNING
         stageLevelNumber = currentLevel.levelNumber
         endlessLap = 1
@@ -509,9 +506,6 @@ fun RolloRushScreen(
         bonusRolls = 1
         shieldReady = hasAbilityShield || (PowerJuice.SLURP_SHIELD in latestJuices)
         shieldRecharge = 0f
-        isHoldingDive = false
-        powerUpSpawner.reset()
-        powerTimers = PowerUpTimers()
         powerUpsCollected = 0
         perfectCombo = 0
         nearMisses = 0
@@ -521,8 +515,6 @@ fun RolloRushScreen(
         cameraElevation = 0f
         dayNightPhase = 0f
         elevatorTimer = 0f
-        isSliding = false
-        slideTimer = 0f
         score = 0L
         lastLostPoints = 0L
         coinsCollected = 0L
@@ -530,11 +522,6 @@ fun RolloRushScreen(
         hygieneGained = 0L
         happinessGained = 0L
         lastRunSummary = null
-        caughtCapsuleSpecies.clear()
-        pickups.clear()
-        hazards.clear()
-        trailPoints.clear()
-        callouts.clear()
         statusBanner = "Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title}! Bounce at ${currentLevel.goalMeters}m!"
         SoundEngine.play(SoundEffect.UI_CONFIRM)
         addCallout("LAUNCH!", GoldCoin, 0.24f, 0.40f)
@@ -554,7 +541,7 @@ fun RolloRushScreen(
         onRunCompleted(
             activePet,
             score,
-            coinsCollected.coerceAtLeast(12L),
+            coinsCollected,
             hungerGained,
             hygieneGained,
             happinessGained,
@@ -579,6 +566,19 @@ fun RolloRushScreen(
             isNewBestDistance = record.isNewBestDistance && distanceMeters > 0L,
             bestDistanceMeters = record.bestDistanceMeters
         )
+        progressStore.clearRunSnapshot()
+    }
+
+    /**
+     * Leaves a run without banking it: no run record, no care/coin rewards, and no snapshot.
+     * Kept separate from [finishAndSaveRun] so start/quit loops can't farm the completion payout.
+     */
+    fun abandonRun() {
+        progressStore.clearRunSnapshot()
+        resetRunEntities()
+        runnerState = RunnerState.READY
+        SoundEngine.play(SoundEffect.UI_CANCEL)
+        onEnterSanctuary()
     }
 
     // Every score/coin source goes through these so buffs and the daily challenge apply consistently
@@ -660,9 +660,9 @@ fun RolloRushScreen(
 
     // Idle Terrain Glide when READY/FINISHED so the hills always roll smoothly
     LaunchedEffect(runnerState, activePet.id) {
-        if (runnerState == RunnerState.RUNNING) return@LaunchedEffect
+        if (runnerState == RunnerState.RUNNING || runnerState == RunnerState.PAUSED) return@LaunchedEffect
         var lastNanos = 0L
-        while (runnerState != RunnerState.RUNNING) {
+        while (runnerState != RunnerState.RUNNING && runnerState != RunnerState.PAUSED) {
             withFrameNanos { nanos ->
                 if (lastNanos == 0L) {
                     lastNanos = nanos
@@ -1173,7 +1173,13 @@ fun RolloRushScreen(
                             break
                         }
                     }
-                    if (!h.passed && !h.smashed && h.lane == playerLane && h.x < playerX - (h.width / 2f + 0.02f)) {
+                    val laneMatches = h.lane == playerLane
+                    val behindPlayer = h.x < playerX - (h.width / 2f + 0.02f)
+                    // Only "engage" while the hazard is ahead, in the player's lane, and close.
+                    if (!h.passed && !h.smashed && !behindPlayer) {
+                        h.engaged = isNearMissEngaged(laneMatches, h.x - playerX)
+                    }
+                    if (shouldAwardNearMiss(laneMatches, h.engaged, h.passed, h.smashed, behindPlayer)) {
                         h.passed = true
                         nearMisses++
                         val nm = awardScore(30L + nearMisses.coerceAtMost(10) * 5L)
@@ -1234,7 +1240,7 @@ fun RolloRushScreen(
             }
 
             // Inline Rollo Care + Level Picker + Power Juices + Capsule Unlocks (when not mid-roll)
-            if (runnerState != RunnerState.RUNNING) {
+            if (runnerState != RunnerState.RUNNING && runnerState != RunnerState.PAUSED) {
                 Spacer(Modifier.height(6.dp))
                 // Meta content is capped so the arena keeps most of a small phone: the hub
                 // scrolls inside this band instead of squeezing the playfield to nothing.
@@ -1334,6 +1340,14 @@ fun RolloRushScreen(
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
+                    }
+                    if (runnerState == RunnerState.RUNNING) {
+                        IconButton(onClick = {
+                            SoundEngine.play(SoundEffect.UI_CLICK)
+                            pauseRun()
+                        }) {
+                            Icon(Icons.Filled.Pause, contentDescription = "Pause run", tint = Color.White)
+                        }
                     }
                 }
                 Spacer(Modifier.height(3.dp))
@@ -1455,444 +1469,28 @@ fun RolloRushScreen(
                         .alpha(0.35f)
                 )
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val na = if (feverTimer > 0f) 0f else nightAmount(dayNightPhase)
-                    // Twinkling sky stars & rolling clouds
-                    for (s in 0..10) {
-                        val sx = ((s * 0.19f + 0.08f - (worldScroll * 0.04f) % 1f) + 1f) % 1f * size.width
-                        val sy = (0.10f + (s % 4) * 0.08f) * size.height
-                        val starAlpha = (0.30f + 0.55f * nightAmount(dayNightPhase)).coerceIn(0.2f, 0.85f)
-                        drawCircle(Color.White.copy(alpha = starAlpha), radius = if (s % 2 == 0) 2.5f else 1.5f, center = Offset(sx, sy))
-                    }
-                    val cloudScreenY = groundBaseY - 210f
-                    if (cloudScreenY > -40f) {
-                        for (c in 0..4) {
-                            val cx = (((c * 0.28f - (worldScroll * 0.14f) % 1.4f) + 1.4f) % 1.4f - 0.2f) * size.width
-                            val cy = cloudScreenY + (c % 2) * 26f
-                            drawOval(
-                                color = Color.White.copy(alpha = 0.22f),
-                                topLeft = Offset(cx - 55f, cy - 18f),
-                                size = Size(110f, 36f)
-                            )
-                            drawCircle(Color.White.copy(alpha = 0.22f), 22f, Offset(cx - 18f, cy - 12f))
-                            drawCircle(Color.White.copy(alpha = 0.22f), 26f, Offset(cx + 16f, cy - 10f))
-                        }
-                    }
-
-                    // Aurora parallax mountains background
-                    val mountainPath = Path().apply {
-                        moveTo(0f, groundBaseY)
-                        for (s in 0..9) {
-                            val mx = s * (size.width / 9f)
-                            val my = groundBaseY - 78f - abs(sin((s + worldScroll * 0.26f).toDouble())).toFloat() * 76f
-                            lineTo(mx, my)
-                        }
-                        lineTo(size.width, groundBaseY)
-                        close()
-                    }
-                    drawPath(mountainPath, color = lerp(currentZone.mountainColor, Color(0xFF1E1B4B), na).copy(alpha = 0.78f))
-
-                    // Rolling Candy-Snow Hills Foreground
-                    val hillPath = Path().apply {
-                        moveTo(0f, size.height)
-                        val steps = 36
-                        for (i in 0..steps) {
-                            val nx = i.toFloat() / steps
-                            val px = nx * size.width
-                            val py = groundBaseY + hillHeightPx(worldScroll, nx)
-                            lineTo(px, py)
-                        }
-                        lineTo(size.width, size.height)
-                        close()
-                    }
-                    drawPath(
-                        hillPath,
-                        brush = Brush.verticalGradient(
-                            if (feverTimer > 0f) listOf(Color(0xFFF472B6), Color(0xFF7C3AED))
-                            else listOf(
-                                lerp(currentZone.hillTop, Color(0xFF1E3A8A), na),
-                                lerp(currentZone.hillBottom, Color(0xFF312E81), na)
-                            )
+                    drawRolloArena(
+                        RolloArenaRenderState(
+                            runnerState = runnerState,
+                            worldScroll = worldScroll,
+                            playerNormY = playerNormY,
+                            rollMomentum = rollMomentum,
+                            feverTimer = feverTimer,
+                            dashTimer = dashTimer,
+                            reduceMotion = reduceMotion,
+                            dayNightPhase = dayNightPhase,
+                            currentZone = currentZone,
+                            hazards = hazards,
+                            pickups = pickups,
+                            trailPoints = trailPoints,
+                            groundBaseY = groundBaseY,
+                            hillHeightPx = { scroll, nx -> hillHeightPx(scroll, nx) },
+                            widthPx = widthPx,
+                            metersToGate = metersToGate,
+                            isPowerSpeedSurge = isPowerSpeedSurge,
+                            trailPalette = trailPalette
                         )
                     )
-                    val crestPath = Path().apply {
-                        val steps = 36
-                        for (i in 0..steps) {
-                            val nx = i.toFloat() / steps
-                            val px = nx * size.width
-                            val py = groundBaseY + hillHeightPx(worldScroll, nx)
-                            if (i == 0) moveTo(px, py) else lineTo(px, py)
-                        }
-                    }
-                    drawPath(
-                        crestPath,
-                        color = if (feverTimer > 0f) GoldCoin else lerp(currentZone.ridgeAccent, Color(0xFF818CF8), na),
-                        style = Stroke(width = 7f, cap = StrokeCap.Round)
-                    )
-
-                    // Checkered End-of-Level Bounce Gate (approaching within last 90m before endless bounce-over!)
-                    if (runnerState == RunnerState.RUNNING && metersToGate in 0L..90L) {
-                        val gateNormX = 0.22f + (metersToGate / 90f) * 0.88f
-                        val gx = gateNormX * size.width
-                        val gy = groundBaseY + hillHeightPx(worldScroll, gateNormX.coerceIn(0f, 1f))
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(GoldCoin, Color(0xFFEC4899), currentZone.ridgeAccent)
-                            ),
-                            topLeft = Offset(gx - 11f, gy - 148f),
-                            size = Size(22f, 148f)
-                        )
-                        drawCircle(
-                            color = GoldCoin,
-                            radius = 22f,
-                            center = Offset(gx, gy - 156f)
-                        )
-                        drawCircle(
-                            color = Color.White,
-                            radius = 28f,
-                            center = Offset(gx, gy - 156f),
-                            style = Stroke(width = 3.5f)
-                        )
-                    }
-
-                    // Arcade Speed Lines
-                    if (runnerState == RunnerState.RUNNING && (rollMomentum > 1.45f || dashTimer > 0f || feverTimer > 0f || isPowerSpeedSurge)) {
-                        val lineCount = if (feverTimer > 0f || dashTimer > 0f || isPowerSpeedSurge) 9 else 5
-                        for (l in 0 until lineCount) {
-                            val ly = (0.14f + l * 0.09f) * size.height
-                            val lx = ((l * 0.27f - (worldScroll * 1.9f) % 1f) + 1f) % 1f * size.width
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.24f),
-                                start = Offset(lx, ly),
-                                end = Offset(lx + 72f, ly),
-                                strokeWidth = 3f,
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-
-                    // Elevator platform during descent into the mini-game
-                    if (runnerState == RunnerState.ELEVATOR) {
-                        val px = 0.22f * size.width
-                        val py = groundBaseY + hillHeightPx(worldScroll, 0.22f) - playerNormY - ELEVATOR_PLATFORM_Y_OFFSET
-                        drawRect(
-                            color = Color(0xFF94A3B8).copy(alpha = 0.85f),
-                            topLeft = Offset(px - ELEVATOR_PLATFORM_HALF, py + ELEVATOR_PLATFORM_Y_OFFSET),
-                            size = Size(ELEVATOR_PLATFORM_HALF * 2f, ELEVATOR_PLATFORM_HEIGHT)
-                        )
-                        drawRect(
-                            color = Color(0xFF64748B),
-                            topLeft = Offset(px - ELEVATOR_PLATFORM_HALF, py + ELEVATOR_PLATFORM_Y_OFFSET + ELEVATOR_PLATFORM_HEIGHT),
-                            size = Size(ELEVATOR_PLATFORM_HALF * 2f, ELEVATOR_PLATFORM_BASE)
-                        )
-                    }
-
-                    // Rainbow Speed Trail behind Puffle
-                    trailPoints.forEachIndexed { idx, (tx, ty) ->
-                        val alpha = ((1f - idx / 16f) * if (feverTimer > 0f) 0.80f else 0.48f).coerceIn(0f, 1f)
-                        val ptColor = if (feverTimer > 0f) {
-                            listOf(CoralPop, GoldCoin, MintGlow, CyanPulse, VioletPrism)[idx % 5]
-                        } else {
-                            trailPalette[idx % trailPalette.size]
-                        }
-                        drawCircle(
-                            color = ptColor.copy(alpha = alpha),
-                            radius = (19f - idx * 1.0f).coerceAtLeast(4f),
-                            center = Offset(tx * size.width, groundBaseY + hillHeightPx(worldScroll, tx) - ty - 26f)
-                        )
-                    }
-
-                    // Pickups: Coins, Power Juices, Roll Charges, Care Items, Springs, Sky Rings & Capsules
-                    pickups.forEach { item ->
-                        val cx = item.x * size.width
-                        val cy = groundBaseY + hillHeightPx(worldScroll, item.x) - item.y - 26f
-                        when (item.kind) {
-                            PickupKind.COIN -> {
-                                drawCircle(Color(0xFFFDE68A), 13f, Offset(cx, cy))
-                                drawCircle(Color.White.copy(alpha = 0.65f), 4.5f, Offset(cx - 4f, cy - 4f))
-                            }
-                            PickupKind.STAR_GEM -> {
-                                drawCircle(Color(0xFFF472B6), 17f, Offset(cx, cy))
-                                drawCircle(Color.White.copy(alpha = 0.72f), 6f, Offset(cx - 4f, cy - 4f))
-                            }
-                            PickupKind.POWER_UP -> {
-                                val pKind = item.powerUp ?: PowerUpKind.SPEED_SURGE
-                                val pCol = Color(GeneticsEngine.parseHexSafe(pKind.accentHex))
-                                val pulse = 0.5f + 0.5f * sin((worldScroll * 6.0f).toDouble()).toFloat()
-                                drawCircle(pCol.copy(alpha = 0.20f + pulse * 0.18f), 31f + pulse * 5f, Offset(cx, cy))
-                                drawCircle(pCol, 19f, Offset(cx, cy))
-                                drawCircle(Color.White.copy(alpha = 0.85f), 19f, Offset(cx, cy), style = Stroke(width = 3f))
-                                when (pKind) {
-                                    PowerUpKind.SPEED_SURGE -> {
-                                        val bolt = Path().apply {
-                                            moveTo(cx + 3f, cy - 13f)
-                                            lineTo(cx - 8f, cy + 1f)
-                                            lineTo(cx - 1f, cy + 1f)
-                                            lineTo(cx - 4f, cy + 13f)
-                                            lineTo(cx + 9f, cy - 3f)
-                                            lineTo(cx + 1f, cy - 3f)
-                                            close()
-                                        }
-                                        drawPath(bolt, Color(0xFF0B1020))
-                                    }
-                                    PowerUpKind.COIN_MAGNET -> {
-                                        drawArc(
-                                            color = Color(0xFF0B1020),
-                                            startAngle = 180f,
-                                            sweepAngle = 180f,
-                                            useCenter = false,
-                                            topLeft = Offset(cx - 11f, cy - 10f),
-                                            size = Size(22f, 22f),
-                                            style = Stroke(width = 6f, cap = StrokeCap.Round)
-                                        )
-                                        drawRect(
-                                            color = Color(0xFF0B1020),
-                                            topLeft = Offset(cx - 11f, cy),
-                                            size = Size(6f, 9f)
-                                        )
-                                        drawRect(
-                                            color = Color(0xFF0B1020),
-                                            topLeft = Offset(cx + 5f, cy),
-                                            size = Size(6f, 9f)
-                                        )
-                                    }
-                                    PowerUpKind.STAR_SHIELD -> {
-                                        val star = Path().apply {
-                                            for (sIdx in 0 until 10) {
-                                                val angleRad = (-90f + sIdx * 36f) * PI.toFloat() / 180f
-                                                val radius = if (sIdx % 2 == 0) 12.5f else 5.4f
-                                                val sx = cx + radius * kotlin.math.cos(angleRad)
-                                                val sy = cy + radius * sin(angleRad)
-                                                if (sIdx == 0) moveTo(sx, sy) else lineTo(sx, sy)
-                                            }
-                                            close()
-                                        }
-                                        drawPath(star, Color(0xFF0B1020))
-                                    }
-                                    PowerUpKind.SCORE_PRISM -> {
-                                        val diamond = Path().apply {
-                                            moveTo(cx, cy - 13f)
-                                            lineTo(cx + 10f, cy)
-                                            lineTo(cx, cy + 13f)
-                                            lineTo(cx - 10f, cy)
-                                            close()
-                                        }
-                                        drawPath(diamond, Color(0xFF0B1020))
-                                        drawCircle(Color(0xFFA855F7), 4f, Offset(cx, cy))
-                                    }
-                                    PowerUpKind.GOLD_RUSH -> {
-                                        drawCircle(Color(0xFF0B1020), 7f, Offset(cx - 5f, cy + 5f))
-                                        drawCircle(Color(0xFFFBBF24), 5f, Offset(cx + 5f, cy - 4f))
-                                        drawCircle(
-                                            Color(0xFF0B1020),
-                                            5f,
-                                            Offset(cx + 5f, cy - 4f),
-                                            style = Stroke(width = 2f)
-                                        )
-                                    }
-                                    PowerUpKind.SUPER_BOUNCE -> {
-                                        for (chevron in 0..1) {
-                                            val chevronY = cy + 1f + chevron * 9f
-                                            val chevronPath = Path().apply {
-                                                moveTo(cx - 9f, chevronY)
-                                                lineTo(cx, chevronY - 9f)
-                                                lineTo(cx + 9f, chevronY)
-                                            }
-                                            drawPath(
-                                                chevronPath,
-                                                Color(0xFF0B1020),
-                                                style = Stroke(width = 3.5f, cap = StrokeCap.Round)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            PickupKind.POWER_JUICE -> {
-                                val jCol = Color(GeneticsEngine.parseHexSafe((item.juiceReward ?: PowerJuice.TURBO_BERRY).accentHex))
-                                drawCircle(jCol.copy(alpha = 0.34f), 26f, Offset(cx, cy))
-                                drawRoundRect(
-                                    color = jCol,
-                                    topLeft = Offset(cx - 12f, cy - 17f),
-                                    size = Size(24f, 32f),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f)
-                                )
-                                drawRect(
-                                    color = Color.White,
-                                    topLeft = Offset(cx - 6f, cy - 22f),
-                                    size = Size(12f, 6f)
-                                )
-                                drawCircle(Color.White.copy(alpha = 0.85f), 4f, Offset(cx - 4f, cy - 5f))
-                            }
-                            PickupKind.ROLL_CHARGE -> {
-                                drawCircle(CyanPulse.copy(alpha = 0.36f), 24f, Offset(cx, cy))
-                                drawCircle(CyanPulse, 16f, Offset(cx, cy), style = Stroke(width = 5f))
-                                drawCircle(GoldCoin, 9f, Offset(cx, cy))
-                            }
-                            PickupKind.SKY_RING -> {
-                                drawOval(
-                                    color = GoldCoin,
-                                    topLeft = Offset(cx - 18f, cy - 30f),
-                                    size = Size(36f, 60f),
-                                    style = Stroke(width = 7f)
-                                )
-                                drawOval(
-                                    color = CyanPulse.copy(alpha = 0.65f),
-                                    topLeft = Offset(cx - 12f, cy - 23f),
-                                    size = Size(24f, 46f),
-                                    style = Stroke(width = 3f)
-                                )
-                            }
-                            PickupKind.JELLY_SPRING -> {
-                                val baseHy = groundBaseY + hillHeightPx(worldScroll, item.x)
-                                drawOval(
-                                    color = Color(0xFFF472B6),
-                                    topLeft = Offset(cx - 24f, baseHy - 22f),
-                                    size = Size(48f, 24f)
-                                )
-                                drawOval(
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    topLeft = Offset(cx - 16f, baseHy - 18f),
-                                    size = Size(20f, 8f)
-                                )
-                            }
-                            PickupKind.BERRY_FOOD -> {
-                                drawCircle(CoralPop, 16f, Offset(cx, cy))
-                                drawCircle(MintGlow, 6f, Offset(cx, cy - 15f))
-                            }
-                            PickupKind.SOAP_BUBBLE -> {
-                                drawCircle(CyanPulse.copy(alpha = 0.45f), 17f, Offset(cx, cy))
-                                drawCircle(Color.White, 17f, Offset(cx, cy), style = Stroke(width = 3f))
-                            }
-                            PickupKind.HAPPY_STAR -> {
-                                drawCircle(MintGlow, 17f, Offset(cx, cy))
-                                drawCircle(Color.White, 7f, Offset(cx, cy))
-                            }
-                            PickupKind.PET_CAPSULE -> {
-                                drawCircle(VioletPrism, 23f, Offset(cx, cy))
-                                drawArc(
-                                    color = GoldCoin,
-                                    startAngle = 180f,
-                                    sweepAngle = 180f,
-                                    useCenter = true,
-                                    topLeft = Offset(cx - 23f, cy - 23f),
-                                    size = Size(46f, 46f)
-                                )
-                                drawCircle(Color.White, 23f, Offset(cx, cy), style = Stroke(width = 3.5f))
-                                drawCircle(Color.White, 7f, Offset(cx, cy))
-                            }
-                        }
-                    }
-
-                    // Subtle lane indicators for readability
-                    for (l in -1..1) {
-                        val lx = (0.22f + l * 0.18f) * size.width
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.08f),
-                            start = Offset(lx, 0f),
-                            end = Offset(lx, size.height),
-                            strokeWidth = 2f
-                        )
-                    }
-
-                    // Hazards (Spikes & Breakable Candy Crates)
-                    hazards.forEach { hz ->
-                        val hx = hz.x * size.width + hz.lane * size.width * 0.18f
-                        val hy = groundBaseY + hillHeightPx(worldScroll, hz.x)
-                        when (hz.kind) {
-                            RolloHazardKind.CRATE -> {
-                                drawRect(
-                                    color = Color(0xFFC4B5FD),
-                                    topLeft = Offset(hx - 24f, hy - hz.height),
-                                    size = Size(48f, hz.height)
-                                )
-                                drawRect(
-                                    color = Color.White.copy(alpha = 0.60f),
-                                    topLeft = Offset(hx - 24f, hy - hz.height),
-                                    size = Size(48f, hz.height),
-                                    style = Stroke(width = 3f)
-                                )
-                                drawLine(
-                                    color = Color(0xFFFDE047).copy(alpha = 0.8f),
-                                    start = Offset(hx - 20f, hy - hz.height + 4f),
-                                    end = Offset(hx + 20f, hy - 4f),
-                                    strokeWidth = 3f
-                                )
-                            }
-                            RolloHazardKind.SPIKE -> {
-                                val spike = Path().apply {
-                                    moveTo(hx - 21f, hy)
-                                    lineTo(hx, hy - hz.height)
-                                    lineTo(hx + 21f, hy)
-                                    close()
-                                }
-                                drawPath(spike, color = Color(0xFFF9A8D4))
-                                drawPath(spike, color = Color.White.copy(alpha = 0.35f), style = Stroke(width = 2f))
-                            }
-                            RolloHazardKind.ENEMY -> {
-                                drawRoundRect(
-                                    color = Color(0xFFFF8A8A),
-                                    topLeft = Offset(hx - 22f, hy - hz.height),
-                                    size = Size(44f, hz.height),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f)
-                                )
-                                drawCircle(Color.White, 6f, Offset(hx - 8f, hy - hz.height + 12f))
-                                drawCircle(Color(0xFF3B2F5C), 3f, Offset(hx - 8f, hy - hz.height + 12f))
-                            }
-                            RolloHazardKind.BOUNCE -> {
-                                drawRoundRect(
-                                    color = Color(0xFF7DD3A8),
-                                    topLeft = Offset(hx - 26f, hy - hz.height),
-                                    size = Size(52f, hz.height),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f, 14f)
-                                )
-                                drawLine(
-                                    color = Color.White.copy(alpha = 0.7f),
-                                    start = Offset(hx - 18f, hy - hz.height + 6f),
-                                    end = Offset(hx + 18f, hy - hz.height + 6f),
-                                    strokeWidth = 3f
-                                )
-                            }
-                            RolloHazardKind.SLIME -> {
-                                drawRoundRect(
-                                    color = Color(0xFF86EFAC).copy(alpha = 0.85f),
-                                    topLeft = Offset(hx - 24f, hy - hz.height),
-                                    size = Size(48f, hz.height),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(24f, 24f)
-                                )
-                                drawCircle(
-                                    color = Color(0xFF22C55E).copy(alpha = 0.6f),
-                                    radius = 6f,
-                                    center = Offset(hx, hy - hz.height / 2f)
-                                )
-                            }
-                            RolloHazardKind.OVERHEAD -> {
-                                // Hanging bar you must slide under
-                                drawRoundRect(
-                                    color = Color(0xFFFBBF24).copy(alpha = 0.85f),
-                                    topLeft = Offset(hx - 40f, hy - hz.height),
-                                    size = Size(80f, 14f),
-                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
-                                )
-                                drawLine(
-                                    color = Color.White.copy(alpha = 0.5f),
-                                    start = Offset(hx - 36f, hy - hz.height + 7f),
-                                    end = Offset(hx + 36f, hy - hz.height + 7f),
-                                    strokeWidth = 2f
-                                )
-                                // Slide telegraph: pulse a downward chevron while approaching
-                                if (hx < widthPx * 0.92f) {
-                                    val pulse = if (reduceMotion) 0.6f else (0.45f + 0.35f * abs(sin(worldScroll * 5f + hx)))
-                                    val warnY = hy - hz.height - 20f
-                                    val warn = Path().apply {
-                                        moveTo(hx - 12f, warnY - 10f)
-                                        lineTo(hx + 12f, warnY - 10f)
-                                        lineTo(hx, warnY + 2f)
-                                        close()
-                                    }
-                                    drawPath(warn, color = Color(0xFFFDE68A).copy(alpha = pulse))
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // Rolling Puffle Sprite riding the curve
@@ -1983,7 +1581,67 @@ fun RolloRushScreen(
                     )
                 }
 
-                if (runnerState != RunnerState.RUNNING) {
+                if (runnerState == RunnerState.PAUSED) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
+                            ),
+                            border = BorderStroke(1.5.dp, CyanPulse),
+                            modifier = Modifier.padding(18.dp).widthIn(max = 340.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Paused",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Button(
+                                    onClick = {
+                                        SoundEngine.play(SoundEffect.UI_CONFIRM)
+                                        resumeRun()
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Resume")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        // Toggle first so unmuting still gives audible feedback.
+                                        SoundEngine.toggleMute()
+                                        SoundEngine.play(SoundEffect.UI_CLICK)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSoundMuted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                                        contentDescription = null
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isSoundMuted) "Unmute all sound" else "Mute all sound")
+                                }
+                                OutlinedButton(
+                                    onClick = { abandonRun() },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Quit to menu")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (runnerState != RunnerState.RUNNING && runnerState != RunnerState.PAUSED) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -2030,7 +1688,7 @@ fun RolloRushScreen(
                                         )
                                     }
                                     Text(
-                                        "Score: $score (${distanceMeters}m • $levelsClearedInRun Gates) • +${coinsCollected.coerceAtLeast(12L)}c",
+                                        "Score: $score (${distanceMeters}m • $levelsClearedInRun Gates) • +${coinsCollected}c",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = GoldCoin
                                     )
@@ -2188,576 +1846,4 @@ fun RolloRushScreen(
             }
         }
     }
-}
-
-@Composable
-private fun RolloHubCareAndUnlockStrip(
-    profile: UserProfile,
-    pets: List<PetRecord>,
-    activePet: PetRecord,
-    puffleState: PuffleState,
-    petWellCaredFor: Boolean,
-    currentLevel: SanctuaryLevel,
-    clearedLevels: Set<Int>,
-    activeJuices: Set<PowerJuice>,
-    selectedTrail: TrailStyle,
-    bestDistance: Long,
-    onSelectLevel: (Int) -> Unit,
-    onTogglePowerJuice: (PowerJuice) -> Unit,
-    onSelectTrail: (TrailStyle) -> Unit,
-    onSelectPet: (String) -> Unit,
-    onCareAction: (PetRecord, CareAction) -> Unit,
-    onCrackMysteryCapsule: () -> Unit,
-    onEnterSanctuary: () -> Unit,
-    onOpenShop: (() -> Unit)? = null
-) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            // Switch Pet + Interlevel Sanctuary Portal + Capsule Unlock Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(end = 4.dp)
-                ) {
-                    items(pets, key = { it.id }) { pet ->
-                        val selected = pet.id == activePet.id
-                        Surface(
-                            onClick = {
-                                SoundEngine.playSpeciesVoice(pet.speciesId)
-                                onSelectPet(pet.id)
-                            },
-                            color = if (selected) CyanPulse.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(1.dp, if (selected) CyanPulse else Color.Transparent),
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.height(48.dp).testTag("rollo_pet_${pet.id}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PuffleAvatarCanvas(pet = pet, modifier = Modifier.size(30.dp).clip(CircleShape))
-                                Text(pet.name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            }
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        SoundEngine.play(SoundEffect.DASH_BURST)
-                        (onOpenShop ?: onEnterSanctuary)()
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier.height(48.dp).testTag("roll_to_sanctuary_button")
-                ) {
-                    if (onOpenShop != null) {
-                        Icon(Icons.Filled.Storefront, contentDescription = "Open Puffle Shop", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Shop", maxLines = 1)
-                    } else {
-                        Icon(Icons.Filled.Pets, contentDescription = "Roll to Interlevel Sanctuary", modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Levels", maxLines = 1)
-                    }
-                }
-
-                Button(
-                    onClick = {
-                        SoundEngine.play(SoundEffect.LEGENDARY_CHOIR)
-                        ParticleBus.emit(BurstStyle.CREATOR_STORM, 0.78f, 0.22f)
-                        onCrackMysteryCapsule()
-                    },
-                    enabled = profile.coins >= 100L,
-                    colors = ButtonDefaults.buttonColors(containerColor = VioletPrism, contentColor = Color.White),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                    modifier = Modifier.height(48.dp).testTag("rollo_crack_capsule_button")
-                ) {
-                    Icon(Icons.Filled.CardGiftcard, contentDescription = "Unlock Pet Capsule", modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("100c", maxLines = 1)
-                }
-            }
-
-            // Starting Biome Level Switcher (Endless progression starts from chosen Level)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(GameCatalog.sanctuaryLevels, key = { it.levelNumber }) { lvl ->
-                    val selected = lvl.levelNumber == currentLevel.levelNumber
-                    val cleared = lvl.levelNumber in clearedLevels
-                    val lvlColor = Color(GeneticsEngine.parseHexSafe(lvl.hillTopHex))
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onSelectLevel(lvl.levelNumber)
-                        },
-                        leadingIcon = if (cleared) {
-                            {
-                                Icon(
-                                    Icons.Filled.CheckCircle,
-                                    contentDescription = "Cleared",
-                                    tint = MintGlow,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        } else null,
-                        label = {
-                            Text(
-                                "Lv.${lvl.levelNumber} ${lvl.title}",
-                                maxLines = 1,
-                                color = if (selected) lvlColor else Color.Unspecified
-                            )
-                        },
-                        modifier = Modifier.testTag("rollo_level_chip_${lvl.levelNumber}")
-                    )
-                }
-            }
-
-            // Shared Power Juices Bar
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    Icon(
-                        Icons.Filled.LocalDrink,
-                        contentDescription = "Power Juices",
-                        tint = GoldCoin,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-                items(PowerJuice.entries, key = { it.name }) { juice ->
-                    val active = juice in activeJuices
-                    val jColor = Color(GeneticsEngine.parseHexSafe(juice.accentHex))
-                    FilterChip(
-                        selected = active,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onTogglePowerJuice(juice)
-                        },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(jColor)
-                            )
-                        },
-                        label = { Text(juice.label, maxLines = 1) },
-                        modifier = Modifier.testTag("rollo_juice_${juice.name}")
-                    )
-                }
-            }
-
-            // Rolling Trail Style Picker
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        TrailPreview(
-                            trail = selectedTrail,
-                            modifier = Modifier
-                                .width(54.dp)
-                                .height(16.dp)
-                                .testTag("rollo_trail_preview")
-                        )
-                        Text(
-                            "TRAILS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = CyanPulse
-                        )
-                    }
-                }
-                items(TrailStyle.entries, key = { it.name }) { trail ->
-                    val active = trail == selectedTrail
-                    val unlocked = trail.isUnlocked(bestDistance)
-                    val trailColor = Color(GeneticsEngine.parseHexSafe(trail.colorHexes.first()))
-                    FilterChip(
-                        selected = active,
-                        enabled = unlocked,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
-                            onSelectTrail(trail)
-                        },
-                        leadingIcon = if (unlocked) {
-                            {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(trailColor)
-                                )
-                            }
-                        } else {
-                            {
-                                Icon(
-                                    Icons.Filled.Lock,
-                                    contentDescription = "Unlocks at ${trail.unlockDistanceMeters}m",
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                        },
-                        label = {
-                            Text(
-                                if (unlocked) trail.label else "${trail.label} ${trail.unlockDistanceMeters}m",
-                                maxLines = 1
-                            )
-                        },
-                        modifier = Modifier.testTag("rollo_trail_${trail.name}")
-                    )
-                }
-            }
-
-            // Live Care Meters & Quick Care Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniCarePill("Food ${puffleState.hunger}%", CoralPop, Icons.Filled.Restaurant, "rollo_care_feed", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_FEED)
-                    ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.2f, 0.28f)
-                    onCareAction(activePet, CareAction.FEED)
-                }
-                MiniCarePill("Bath ${puffleState.hygiene}%", CyanPulse, Icons.Filled.WaterDrop, "rollo_care_clean", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_BATH)
-                    ParticleBus.emit(BurstStyle.FROST_BLAST, 0.5f, 0.28f)
-                    onCareAction(activePet, CareAction.CLEAN)
-                }
-                MiniCarePill("Fun ${puffleState.happiness}%", MintGlow, Icons.Filled.Favorite, "rollo_care_play", Modifier.weight(1f)) {
-                    SoundEngine.play(SoundEffect.CARE_PLAY)
-                    ParticleBus.emit(BurstStyle.SUGAR_NOVA, 0.8f, 0.28f)
-                    onCareAction(activePet, CareAction.PLAY)
-                }
-            }
-
-            Text(
-                text = if (petWellCaredFor) {
-                    "Mood: ${puffleState.moodLabel} (${puffleState.overallWellbeing}%) • +28% Start Speed Bonus!"
-                } else {
-                    "Mood: ${puffleState.moodLabel} (${puffleState.overallWellbeing}%) • Tap Food / Bath / Fun to boost Speed!"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (petWellCaredFor) MintGlow else GoldCoin
-            )
-        }
-    }
-}
-
-@Composable
-private fun TrailPreview(trail: TrailStyle, modifier: Modifier = Modifier) {
-    Canvas(
-        modifier = modifier.semantics {
-            contentDescription = "${trail.label} trail preview"
-        }
-    ) {
-        val colors = trail.colorHexes.map { Color(GeneticsEngine.parseHexSafe(it)) }
-        colors.forEachIndexed { idx, color ->
-            val fraction = (idx + 1f) / (colors.size + 1f)
-            drawCircle(
-                color = color,
-                radius = size.height * (0.12f + 0.22f * fraction),
-                center = Offset(size.width * fraction, size.height / 2f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun MiniCarePill(
-    label: String,
-    accent: Color,
-    icon: ImageVector,
-    tag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        color = accent.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.height(48.dp).testTag(tag)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
-        }
-    }
-}
-
-/**
- * End-of-run breakdown: the four things a keeper earned this run plus whether the distance
- * beat the stored career record. Values come from the same [RolloProgress.RunRecord] that is saved.
- */
-@Composable
-private fun RolloRunSummaryCard(summary: RolloRunSummary) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            1.dp,
-            if (summary.isNewBestDistance) GoldCoin.copy(alpha = 0.75f)
-            else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-        ),
-        modifier = Modifier.fillMaxWidth().testTag("rollo_run_summary")
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "RUN SUMMARY",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = CyanPulse
-                )
-                if (summary.isNewBestDistance) {
-                    Surface(
-                        color = GoldCoin.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            "NEW PERSONAL BEST",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = GoldCoin,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RunSummaryStat("Distance", "${summary.distanceMeters}m", CyanPulse, Modifier.weight(1f))
-                RunSummaryStat("Score", "%,d".format(summary.score), GoldCoin, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RunSummaryStat("Coins", "+${summary.coinsCollected}", MintGlow, Modifier.weight(1f))
-                RunSummaryStat("Capsules", "${summary.capsulesCaught}", VioletPrism, Modifier.weight(1f))
-            }
-
-            Text(
-                if (summary.isNewBestDistance) {
-                    "Career best: ${summary.bestDistanceMeters}m — you just set it!"
-                } else {
-                    "Career best: ${summary.bestDistanceMeters}m"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun RunSummaryStat(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/**
- * Career bests, today's daily challenge, comfort toggles and the first-run tips card.
- * Shown only between runs so it never competes with the arena.
- */
-@Composable
-private fun RolloCareerStrip(
-    bestDistanceMeters: Long,
-    bestScore: Long,
-    totalRuns: Int,
-    dailyModifier: DailyModifier,
-    dailyDone: Boolean,
-    reduceMotion: Boolean,
-    hapticsEnabled: Boolean,
-    tipsSeen: Boolean,
-    onToggleReduceMotion: (Boolean) -> Unit,
-    onToggleHaptics: (Boolean) -> Unit,
-    onDismissTips: () -> Unit,
-    onOpenOrbGuide: () -> Unit
-) {
-    Card(
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            // Career line and orb guide share one row.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "CAREER",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = CyanPulse
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${bestDistanceMeters}m • ${"%,d".format(bestScore)} pts • $totalRuns runs",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    onClick = onOpenOrbGuide,
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    modifier = Modifier.testTag("rollo_orb_guide")
-                ) {
-                    Text("Orbs", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-
-            // Daily challenge as one compact line instead of its own card.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (dailyDone) "DAILY ✓" else "DAILY",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (dailyDone) MintGlow else GoldCoin
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "${dailyModifier.title}: ${dailyModifier.blurb}",
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).testTag("rollo_daily_challenge")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = reduceMotion,
-                    onClick = { onToggleReduceMotion(!reduceMotion) },
-                    label = { Text("Reduce motion", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                    border = BorderStroke(1.dp, if (reduceMotion) CyanPulse else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier.testTag("rollo_reduce_motion")
-                )
-                FilterChip(
-                    selected = hapticsEnabled,
-                    onClick = { onToggleHaptics(!hapticsEnabled) },
-                    label = { Text("Haptics", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
-                    border = BorderStroke(1.dp, if (hapticsEnabled) MintGlow else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-                    modifier = Modifier.testTag("rollo_haptics")
-                )
-            }
-
-            if (!tipsSeen) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Tap right to jump (twice = double hop), hold left to dive, swipe down to slide, bounce the gate to bank.",
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("rollo_first_run_tips")
-                    )
-                    TextButton(
-                        onClick = onDismissTips,
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.testTag("rollo_tips_dismiss")
-                    ) {
-                        Text("Got it", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OrbGuideDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Got it") }
-        },
-        title = { Text("Power-Up Orbs") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PowerUpKind.entries.forEach { kind ->
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            kind.hudLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(GeneticsEngine.parseHexSafe(kind.accentHex))
-                        )
-                        Text(
-                            "${kind.label} — ${kind.shortEffect}",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-        }
-    )
 }

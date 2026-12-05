@@ -26,6 +26,7 @@ class RolloProgress(private val preferences: SharedPreferences) {
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_TIPS_SEEN = "tips_seen"
+        const val KEY_RUN_SNAPSHOT = "run_snapshot"
     }
 
     val bestDistanceMeters: Long
@@ -88,4 +89,16 @@ class RolloProgress(private val preferences: SharedPreferences) {
         set(value) {
             preferences.edit().putBoolean(KEY_TIPS_SEEN, value).apply()
         }
+
+    /** Encoded snapshot of the run in progress, kept until it finishes or is quit. */
+    var runSnapshot: String?
+        get() = preferences.getString(KEY_RUN_SNAPSHOT, null)
+        set(value) {
+            // commit() (not apply()) so the snapshot is on disk before a background kill.
+            preferences.edit().putString(KEY_RUN_SNAPSHOT, value).commit()
+        }
+
+    fun clearRunSnapshot() {
+        preferences.edit().remove(KEY_RUN_SNAPSHOT).commit()
+    }
 }
