@@ -235,9 +235,11 @@ private data class RolloPickup(
     var collected: Boolean = false
 )
 
-private enum class RolloHazardKind { CRATE, SPIKE, ENEMY, BOUNCE, SLIME, OVERHEAD }
+internal enum class RolloHazardKind { CRATE, SPIKE, ENEMY, BOUNCE, SLIME, OVERHEAD }
 
-private fun hazardKindForBiome(biome: String, roll: Float): RolloHazardKind {
+internal val rolloutLanes = listOf(-1, 0, 1)
+
+internal fun hazardKindForBiome(biome: String, roll: Float): RolloHazardKind {
     val table: List<Pair<Float, RolloHazardKind>> = when (biome) {
         "Forest" -> listOf(0.20f to RolloHazardKind.CRATE, 0.36f to RolloHazardKind.SPIKE, 0.50f to RolloHazardKind.ENEMY, 0.72f to RolloHazardKind.BOUNCE, 0.86f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
         "Crystal" -> listOf(0.18f to RolloHazardKind.CRATE, 0.52f to RolloHazardKind.SPIKE, 0.66f to RolloHazardKind.ENEMY, 0.78f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
@@ -249,13 +251,28 @@ private fun hazardKindForBiome(biome: String, roll: Float): RolloHazardKind {
     }
     return table.firstOrNull { roll < it.first }?.second ?: table.last().second
 }
+
+/** Picks a lane for a new hazard, never repeating the previous hazard's lane. */
+internal fun hazardLaneForSpawn(lastLane: Int, random: kotlin.random.Random = kotlin.random.Random.Default): Int {
+    val candidates = rolloutLanes.filter { it != lastLane }
+    return candidates[random.nextInt(candidates.size)]
+}
+
+/**
+ * Distance (in arena units) between hazard spawns. Scales gently with speed so
+ * higher speeds leave a comparable reaction window instead of clustering hazards.
+ */
+internal fun hazardSpawnIntervalMeters(speed: Float): Float =
+    (0.55f + speed * 0.30f).coerceIn(0.66f, 0.95f)
+
 private data class RolloHazard(
     var x: Float,
     var width: Float,
     var height: Float,
     val kind: RolloHazardKind,
     val lane: Int = 0,
-    var smashed: Boolean = false
+    var smashed: Boolean = false,
+    var passed: Boolean = false
 )
 
 private data class FloatingCallout(
@@ -411,6 +428,7 @@ fun RolloRushScreen(
 
     // Signature Rollo Rush air-time, cloud-soar & perfect slide tracking
     var perfectCombo by remember { mutableIntStateOf(0) }
+    var nearMisses by remember { mutableIntStateOf(0) }
     var maxAirThisJump by remember { mutableFloatStateOf(0f) }
     var cloudSoarTriggeredThisJump by remember { mutableStateOf(false) }
     var wasAirborne by remember { mutableStateOf(false) }
@@ -496,6 +514,7 @@ fun RolloRushScreen(
         powerTimers = PowerUpTimers()
         powerUpsCollected = 0
         perfectCombo = 0
+        nearMisses = 0
         maxAirThisJump = 0f
         cloudSoarTriggeredThisJump = false
         wasAirborne = false
@@ -945,12 +964,11 @@ fun RolloRushScreen(
                 }
 
                 hazardSpawnDist += speed * dt
-                if (hazardSpawnDist >= 0.80f) {
+                if (hazardSpawnDist >= hazardSpawnIntervalMeters(speed)) {
                     hazardSpawnDist = 0f
                     val roll = Random.nextFloat()
                     val kind = hazardKindForBiome(currentZone.biomeName, roll)
-                    val candidates = listOf(-1, 0, 1).filter { it != lastHazardLane }
-                    val lane = candidates.random()
+                    val lane = hazardLaneForSpawn(lastHazardLane, Random)
                     lastHazardLane = lane
                     val (w, h) = when (kind) {
                         RolloHazardKind.CRATE -> 0.062f to 54f
@@ -1153,6 +1171,16 @@ fun RolloRushScreen(
                                                          hapticTap()
                              finishAndSaveRun(victoryBank = false)
                             break
+                        }
+                    }
+                    if (!h.passed && !h.smashed && h.lane == playerLane && h.x < playerX - (h.width / 2f + 0.02f)) {
+                        h.passed = true
+                        nearMisses++
+                        val nm = awardScore(30L + nearMisses.coerceAtMost(10) * 5L)
+                        feverCharge = (feverCharge + 0.02f).coerceAtMost(1f)
+                        if (nearMisses % 3 == 0) {
+                            ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.24f, 0.62f)
+                            addCallout("NEAR MISS x$nearMisses! +$nm", MintGlow, 0.26f, 0.60f)
                         }
                     }
                     if (h.smashed || h.x < -0.15f) {
@@ -1850,6 +1878,18 @@ fun RolloRushScreen(
                                     end = Offset(hx + 36f, hy - hz.height + 7f),
                                     strokeWidth = 2f
                                 )
+                                // Slide telegraph: pulse a downward chevron while approaching
+                                if (hx < widthPx * 0.92f) {
+                                    val pulse = if (reduceMotion) 0.6f else (0.45f + 0.35f * abs(sin(worldScroll * 5f + hx)))
+                                    val warnY = hy - hz.height - 20f
+                                    val warn = Path().apply {
+                                        moveTo(hx - 12f, warnY - 10f)
+                                        lineTo(hx + 12f, warnY - 10f)
+                                        lineTo(hx, warnY + 2f)
+                                        close()
+                                    }
+                                    drawPath(warn, color = Color(0xFFFDE68A).copy(alpha = pulse))
+                                }
                             }
                         }
                     }
