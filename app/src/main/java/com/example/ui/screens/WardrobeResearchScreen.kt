@@ -64,6 +64,7 @@ import com.example.data.model.AnimationStyle
 import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetRecord
+import com.example.data.model.TrailStyle
 import com.example.data.model.UserProfile
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.BurstStyle
@@ -93,6 +94,8 @@ fun WardrobeResearchScreen(
         loreNote: String
     ) -> Unit,
     onUnlockSpecies: (String) -> Unit,
+    selectedTrail: TrailStyle = TrailStyle.AURORA_STREAM,
+    onResetTrail: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -138,8 +141,10 @@ fun WardrobeResearchScreen(
                 WardrobeStyleContent(
                     profile = profile,
                     activePet = activePet,
+                    selectedTrail = selectedTrail,
                     onBuyAndEquipItem = onBuyAndEquipItem,
                     onClearSlot = onClearSlot,
+                    onResetTrail = onResetTrail,
                     onCustomizeAppearance = onCustomizeAppearance
                 )
             } else {
@@ -157,8 +162,10 @@ fun WardrobeResearchScreen(
 private fun WardrobeStyleContent(
     profile: UserProfile,
     activePet: PetRecord?,
+    selectedTrail: TrailStyle,
     onBuyAndEquipItem: (PetRecord, String) -> Unit,
     onClearSlot: (PetRecord, WardrobeSlot) -> Unit,
+    onResetTrail: () -> Unit,
     onCustomizeAppearance: (PetRecord, String, String?, FinishStyle, EyeStyle, AnimationStyle, String) -> Unit
 ) {
     if (activePet == null) {
@@ -199,28 +206,32 @@ private fun WardrobeStyleContent(
             Text("Styling ${activePet.name} • Balance: ${profile.coins} Coins", style = MaterialTheme.typography.titleMedium, color = GoldCoin)
 
             // Clothing & Accessories Shop
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WardrobeSlot.entries.forEach { slot ->
-                    FilterChip(
-                        selected = selectedSlot == slot,
-                        onClick = {
-                            SoundEngine.play(SoundEffect.UI_CLICK)
-                            selectedSlot = slot
-                        },
-                        label = { Text(slot.label) }
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                OutlinedButton(
-                    onClick = {
-                        SoundEngine.play(SoundEffect.UI_CANCEL)
-                        onClearSlot(activePet, selectedSlot)
-                    },
-                    modifier = Modifier.height(40.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Unequip")
+                    WardrobeSlot.entries.forEach { slot ->
+                        FilterChip(
+                            selected = selectedSlot == slot,
+                            onClick = {
+                                SoundEngine.play(SoundEffect.UI_CLICK)
+                                selectedSlot = slot
+                            },
+                            label = { Text(slot.label) }
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            SoundEngine.play(SoundEffect.UI_CANCEL)
+                            if (selectedSlot == WardrobeSlot.TRAIL) onResetTrail()
+                            else onClearSlot(activePet, selectedSlot)
+                        },
+                        modifier = Modifier.height(40.dp)
+                    ) {
+                        Text(if (selectedSlot == WardrobeSlot.TRAIL) "Reset" else "Unequip")
+                    }
                 }
-            }
 
             val itemsForSlot = remember(selectedSlot) {
                 GameCatalog.wardrobeItems.filter { it.slot == selectedSlot }
@@ -232,6 +243,7 @@ private fun WardrobeStyleContent(
                         WardrobeSlot.HAT -> activePet.equippedHatId == item.id
                         WardrobeSlot.OUTFIT -> activePet.equippedOutfitId == item.id
                         WardrobeSlot.ACCESSORY -> activePet.equippedAccessoryId == item.id
+                        WardrobeSlot.TRAIL -> selectedTrail.wardrobeId == item.id
                     }
                     Surface(
                         onClick = {

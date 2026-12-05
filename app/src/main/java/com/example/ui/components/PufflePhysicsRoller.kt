@@ -37,8 +37,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
+import com.example.data.model.ArcadePowerUpType
 import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
+import com.example.data.model.TimedPowerUpState
+import com.example.data.model.TrailStyle
 import com.example.domain.GeneticsEngine
 import com.example.ui.theme.CoralPop
 import com.example.ui.theme.CyanPulse
@@ -321,6 +324,13 @@ private data class StagePowerOrb(
     var collectedCooldown: Float = 0f
 )
 
+private data class StageTimedPowerUpOrb(
+    val normX: Float,
+    val heightAboveFloor: Float,
+    val powerUpType: ArcadePowerUpType,
+    var collectedCooldown: Float = 0f
+)
+
 private data class StageObstacle(
     var normX: Float,
     val heightPx: Float = 34f
@@ -351,12 +361,17 @@ fun PufflePhysicsPlayground(
     isGameOver: Boolean = false,
     controller: PuffleRollController? = null,
     activeJuices: Set<PowerJuice> = emptySet(),
+    selectedTrail: TrailStyle = TrailStyle.AURORA_STREAM,
+    timedPowerUps: TimedPowerUpState = TimedPowerUpState(),
     hasEndLevelBumper: Boolean = false,
     endBumperColor: Color = GoldCoin,
     onPowerUpCollected: (PowerJuice) -> Unit = {},
+    onTimedPowerUpCollected: (ArcadePowerUpType) -> Unit = {},
+    onTimedPowerUpTick: (Float) -> Unit = {},
     onCoinCollected: () -> Unit = {},
     onEndLevelBumperHit: () -> Unit = {},
     onObstacleHit: () -> Unit = {},
+    onObstacleSmashedWhileInvincible: () -> Unit = {},
     onPuffleTapped: () -> Unit = {},
     overlayContent: @Composable BoxScope.(PuffleBodyState) -> Unit = {}
 ) {
@@ -366,10 +381,15 @@ fun PufflePhysicsPlayground(
     val waveAmplitudePx = with(density) { waveAmplitudeDp.toPx() }
     val floorPadPx = with(density) { floorPaddingBottomDp.toPx() }
     val latestJuices by rememberUpdatedState(activeJuices)
+    val latestTimedPowerUps by rememberUpdatedState(timedPowerUps)
+    val latestSelectedTrail by rememberUpdatedState(selectedTrail)
     val latestOnEndBumper by rememberUpdatedState(onEndLevelBumperHit)
     val latestOnPowerUp by rememberUpdatedState(onPowerUpCollected)
+    val latestOnTimedPowerUp by rememberUpdatedState(onTimedPowerUpCollected)
+    val latestOnTimedTick by rememberUpdatedState(onTimedPowerUpTick)
     val latestOnCoin by rememberUpdatedState(onCoinCollected)
     val latestOnObstacleHit by rememberUpdatedState(onObstacleHit)
+    val latestOnObstacleSmashed by rememberUpdatedState(onObstacleSmashedWhileInvincible)
 
     BoxWithConstraints(modifier = modifier) {
         val widthPx = with(density) { maxWidth.toPx() }
@@ -393,6 +413,13 @@ fun PufflePhysicsPlayground(
                 StagePowerOrb(0.24f, 68f, PowerJuice.TURBO_BERRY),
                 StagePowerOrb(0.52f, 92f, PowerJuice.PRISM_STAR),
                 StagePowerOrb(0.76f, 64f, PowerJuice.MAGNET_NECTAR)
+            )
+        }
+        val timedOrbs = remember {
+            mutableStateListOf(
+                StageTimedPowerUpOrb(0.35f, 82f, ArcadePowerUpType.SPEED_SURGE),
+                StageTimedPowerUpOrb(0.62f, 74f, ArcadePowerUpType.COIN_MAGNET),
+                StageTimedPowerUpOrb(0.84f, 88f, ArcadePowerUpType.INVINCIBILITY_STAR)
             )
         }
         val stageCoins = remember {
@@ -422,15 +449,19 @@ fun PufflePhysicsPlayground(
                     val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.04f)
                     lastNanos = nanos
                     wavePhase = (wavePhase + dt * 0.55f) % (2f * PI.toFloat())
+                    latestOnTimedTick(dt)
 
                     val juices = latestJuices
-                    val hasTurbo = PowerJuice.TURBO_BERRY in juices
+                    val timedNow = latestTimedPowerUps
+                    val hasTurbo = (PowerJuice.TURBO_BERRY in juices) || timedNow.isSpeedBoosted
+                    val hasMagnet = (PowerJuice.MAGNET_NECTAR in juices) || timedNow.isMagnetActive
+                    val hasInvincibility = timedNow.isInvincible
                     val hasPrism = PowerJuice.PRISM_STAR in juices
                     val cfg = PufflePhysicsConfig(
                         restitution = if (hasPrism) 0.87f else 0.74f,
                         wallRestitution = if (hasEndLevelBumper) 1.05f else 0.82f,
-                        autoCruiseSpeed = if (hasTurbo) 350f else 220f,
-                        maxHorizontalSpeed = if (hasTurbo) 1240f else 1050f
+                        autoCruiseSpeed = if (timedNow.isSpeedBoosted) 390f else if (hasTurbo) 350f else 220f,
+                        maxHorizontalSpeed = if (timedNow.isSpeedBoosted) 1360f else if (hasTurbo) 1240f else 1050f
                     )
 
                     val pendingX = controller?.pendingImpulseX ?: 0f
@@ -467,7 +498,8 @@ fun PufflePhysicsPlayground(
                             val orbX = orb.normX * widthPx
                             val orbY = PufflePhysicsSolver.terrainSurfaceY(orbX, widthPx, baseFloorY, waveAmplitudePx, wavePhase) - orb.heightAboveFloor
                             val dist = hypot((nextBody.x - orbX).toDouble(), (nextBody.y - orbY).toDouble()).toFloat()
-                            if (dist < puffleRadiusPx * 1.45f) {
+                            val grabRadius = if (hasMagnet) puffleRadiusPx * 2.4f else puffleRadiusPx * 1.45f
+                            if (dist < grabRadius) {
                                 val nextJuice = PowerJuice.entries[(orb.juice.ordinal + 1) % PowerJuice.entries.size]
                                 powerOrbs[idx] = orb.copy(juice = nextJuice, collectedCooldown = 5.5f)
                                 nextBody = PufflePhysicsSolver.applyImpulse(
@@ -482,7 +514,32 @@ fun PufflePhysicsPlayground(
                         }
                     }
 
-                    // Collectible Stage Coins along the hills (always continues the level!)
+                    // Collectible Timed Arcade Power-Ups (Speed Surge, Coin Magnet, Invincibility Star)
+                    for (idx in timedOrbs.indices) {
+                        val orb = timedOrbs[idx]
+                        if (orb.collectedCooldown > 0f) {
+                            timedOrbs[idx] = orb.copy(collectedCooldown = (orb.collectedCooldown - dt).coerceAtLeast(0f))
+                        } else {
+                            val ox = orb.normX * widthPx
+                            val oy = PufflePhysicsSolver.terrainSurfaceY(ox, widthPx, baseFloorY, waveAmplitudePx, wavePhase) - orb.heightAboveFloor
+                            val dist = hypot((nextBody.x - ox).toDouble(), (nextBody.y - oy).toDouble()).toFloat()
+                            val grabRadius = if (hasMagnet) puffleRadiusPx * 2.4f else puffleRadiusPx * 1.45f
+                            if (dist < grabRadius) {
+                                val nextType = ArcadePowerUpType.entries[(orb.powerUpType.ordinal + 1) % ArcadePowerUpType.entries.size]
+                                timedOrbs[idx] = orb.copy(powerUpType = nextType, collectedCooldown = 6.5f)
+                                nextBody = PufflePhysicsSolver.applyImpulse(
+                                    state = nextBody,
+                                    dvx = if (nextBody.vx >= 0f) 165f else -165f,
+                                    dvy = -220f
+                                )
+                                SoundEngine.play(SoundEffect.ABILITY_SUGAR_NOVA)
+                                ParticleBus.emit(BurstStyle.RAINBOW_VORTEX, orb.normX, 0.36f)
+                                latestOnTimedPowerUp(orb.powerUpType)
+                            }
+                        }
+                    }
+
+                    // Collectible Stage Coins along the hills (pulled by Coin Magnet!)
                     for (idx in stageCoins.indices) {
                         val sc = stageCoins[idx]
                         if (sc.respawnCooldown > 0f) {
@@ -491,15 +548,21 @@ fun PufflePhysicsPlayground(
                             val cx = sc.normX * widthPx
                             val cy = PufflePhysicsSolver.terrainSurfaceY(cx, widthPx, baseFloorY, waveAmplitudePx, wavePhase) - sc.heightAboveFloor
                             val dist = hypot((nextBody.x - cx).toDouble(), (nextBody.y - cy).toDouble()).toFloat()
-                            if (dist < puffleRadiusPx * 1.45f) {
+                            if (hasMagnet && dist < puffleRadiusPx * 3.8f && widthPx > 1f) {
+                                val pullX = ((nextBody.x - cx) / widthPx) * dt * 7.5f
+                                val nextNx = (sc.normX + pullX).coerceIn(0.05f, 0.95f)
+                                stageCoins[idx] = sc.copy(normX = nextNx)
+                            }
+                            if (dist < puffleRadiusPx * (if (hasMagnet) 1.9f else 1.45f)) {
                                 stageCoins[idx] = sc.copy(respawnCooldown = 4.0f)
                                 SoundEngine.play(SoundEffect.COIN_PICKUP)
+                                ParticleBus.emit(BurstStyle.SPARKLE_CLICK, sc.normX, 0.55f)
                                 latestOnCoin()
                             }
                         }
                     }
 
-                    // Scrolling ground obstacles for endless Interlevel challenge (hitting ends round & loses points)
+                    // Scrolling ground obstacles for endless Interlevel challenge (Invincibility Starlight smashes harmlessly!)
                     if (enableObstacles) {
                         val obsSpeed = if (hasTurbo) 0.28f else 0.22f
                         var hitAny = false
@@ -509,16 +572,26 @@ fun PufflePhysicsPlayground(
                             if (nx < -0.08f) {
                                 nx = 1.15f + (idx * 0.22f)
                             }
-                            stageObstacles[idx] = obs.copy(normX = nx)
+                            var smashedThisObs = false
                             if (nx in 0.05f..0.95f) {
                                 val ox = nx * widthPx
                                 val surfY = PufflePhysicsSolver.terrainSurfaceY(ox, widthPx, baseFloorY, waveAmplitudePx, wavePhase)
                                 val spikeTipY = surfY - obs.heightPx
                                 val distX = abs(nextBody.x - ox)
                                 if (distX < puffleRadiusPx * 0.72f && (nextBody.y + puffleRadiusPx * 0.72f) >= spikeTipY) {
-                                    hitAny = true
+                                    if (hasInvincibility) {
+                                        smashedThisObs = true
+                                        nx = 1.25f + (idx * 0.22f)
+                                        SoundEngine.play(SoundEffect.DASH_BURST)
+                                        ParticleBus.emit(BurstStyle.SUGAR_NOVA, (ox / widthPx).coerceIn(0.1f, 0.9f), 0.55f)
+                                        latestOnObstacleSmashed()
+                                    } else {
+                                        hitAny = true
+                                    }
                                 }
                             }
+                            stageObstacles[idx] = obs.copy(normX = nx)
+                            if (smashedThisObs) continue
                         }
                         if (hitAny) {
                             body = nextBody
@@ -621,6 +694,33 @@ fun PufflePhysicsPlayground(
         ) {
             // Rolling candy slope track & live velocity trail + dynamic altitude shadow
             Canvas(modifier = Modifier.fillMaxSize()) {
+                // Crystal-blue Ocean Mist + Floating Island Horizon + God Rays
+                val oceanBandTop = size.height * 0.62f
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color(0xFF0284C7).copy(alpha = 0.34f), Color(0xFF0EA5E9).copy(alpha = 0.52f))
+                    ),
+                    topLeft = Offset(0f, oceanBandTop),
+                    size = Size(size.width, size.height - oceanBandTop)
+                )
+                // Diagonal God Rays & Environmental Glow
+                for (ray in 0..2) {
+                    val rx = (0.14f + ray * 0.32f) * size.width + sin(wavePhase * 0.8f + ray) * 18f
+                    val rayPath = Path().apply {
+                        moveTo(rx, 0f)
+                        lineTo(rx + 65f, 0f)
+                        lineTo(rx + 150f, size.height)
+                        lineTo(rx + 45f, size.height)
+                        close()
+                    }
+                    drawPath(
+                        path = rayPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFEF08A).copy(alpha = 0.11f), Color.Transparent)
+                        )
+                    )
+                }
+
                 val hillPath = Path().apply {
                     moveTo(0f, size.height)
                     val steps = 32
@@ -641,7 +741,7 @@ fun PufflePhysicsPlayground(
                 drawPath(
                     path = hillPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(hillAccentColor.copy(alpha = 0.42f), hillBaseColor.copy(alpha = 0.78f))
+                        colors = listOf(hillAccentColor.copy(alpha = 0.48f), hillBaseColor.copy(alpha = 0.82f))
                     )
                 )
 
@@ -661,7 +761,7 @@ fun PufflePhysicsPlayground(
                 }
                 drawPath(
                     path = crestPath,
-                    color = hillAccentColor.copy(alpha = 0.85f),
+                    color = hillAccentColor.copy(alpha = 0.9f),
                     style = Stroke(width = 5f, cap = StrokeCap.Round)
                 )
 
@@ -695,6 +795,7 @@ fun PufflePhysicsPlayground(
                             waveAmplitudePx = waveAmplitudePx,
                             wavePhase = wavePhase
                         ) - sc.heightAboveFloor + sin(wavePhase * 4f + sc.normX * 8f) * 4f
+                        drawCircle(GoldCoin.copy(alpha = 0.25f), 16f, Offset(cx, cy))
                         drawCircle(GoldCoin, 10f, Offset(cx, cy))
                         drawCircle(Color.White.copy(alpha = 0.75f), 3.5f, Offset(cx - 3f, cy - 3f))
                     }
@@ -712,9 +813,28 @@ fun PufflePhysicsPlayground(
                             wavePhase = wavePhase
                         ) - orb.heightAboveFloor + sin(wavePhase * 3f + orb.normX * 10f) * 6f
                         val orbCol = Color(GeneticsEngine.parseHexSafe(orb.juice.accentHex))
-                        drawCircle(orbCol.copy(alpha = 0.32f), 20f, Offset(ox, oy))
+                        drawCircle(orbCol.copy(alpha = 0.34f), 21f, Offset(ox, oy))
                         drawCircle(orbCol, 13f, Offset(ox, oy))
                         drawCircle(Color.White.copy(alpha = 0.8f), 4.5f, Offset(ox - 4f, oy - 4f))
+                    }
+                }
+
+                // Collectible Timed Power-Up Orbs (Speed Surge, Coin Magnet, Starlight Invincibility)
+                timedOrbs.forEach { orb ->
+                    if (orb.collectedCooldown <= 0f) {
+                        val ox = orb.normX * size.width
+                        val oy = PufflePhysicsSolver.terrainSurfaceY(
+                            xPx = ox,
+                            widthPx = size.width,
+                            baseFloorY = baseFloorY,
+                            waveAmplitudePx = waveAmplitudePx,
+                            wavePhase = wavePhase
+                        ) - orb.heightAboveFloor + cos(wavePhase * 3.5f + orb.normX * 9f) * 7f
+                        val orbCol = Color(GeneticsEngine.parseHexSafe(orb.powerUpType.accentHex))
+                        drawCircle(orbCol.copy(alpha = 0.28f), 24f, Offset(ox, oy))
+                        drawCircle(orbCol, 14f, Offset(ox, oy))
+                        drawCircle(Color.White, 16f, Offset(ox, oy), style = Stroke(width = 2.5f))
+                        drawCircle(Color.White.copy(alpha = 0.85f), 5f, Offset(ox, oy))
                     }
                 }
 
@@ -759,6 +879,11 @@ fun PufflePhysicsPlayground(
                         size = Size(18f, 115f)
                     )
                     drawCircle(
+                        color = GoldCoin.copy(alpha = 0.35f),
+                        radius = 28f,
+                        center = Offset(size.width - 13f, bumperY - 120f)
+                    )
+                    drawCircle(
                         color = GoldCoin,
                         radius = 14f,
                         center = Offset(size.width - 13f, bumperY - 120f)
@@ -771,19 +896,19 @@ fun PufflePhysicsPlayground(
                     )
                 }
 
-                // Motion trail behind fast rolling Puffle (reflects active Power Juices)
+                // Motion trail behind fast rolling Puffle (reflects Equipped TrailStyle + Active Power Juices)
+                val trailPalette = latestSelectedTrail.colorHexes.map { Color(GeneticsEngine.parseHexSafe(it)) }
                 val juiceColors = latestJuices.map { Color(GeneticsEngine.parseHexSafe(it.accentHex)) }
+                val activePalette = if (latestTimedPowerUps.isInvincible) {
+                    listOf(CyanPulse, GoldCoin, Color.White)
+                } else if (juiceColors.isNotEmpty()) {
+                    trailPalette + juiceColors
+                } else {
+                    trailPalette
+                }
                 trail.forEachIndexed { idx, pt ->
-                    val alpha = (1f - idx / 12f) * if (juiceColors.isNotEmpty()) 0.48f else 0.28f
-                    val trailColor = if (juiceColors.isNotEmpty()) {
-                        juiceColors[idx % juiceColors.size]
-                    } else {
-                        when (idx % 3) {
-                            0 -> hillAccentColor
-                            1 -> GoldCoin
-                            else -> MintGlow
-                        }
-                    }
+                    val alpha = (1f - idx / 12f) * 0.52f
+                    val trailColor = activePalette[idx % activePalette.size]
                     drawCircle(
                         color = trailColor.copy(alpha = alpha),
                         radius = (puffleRadiusPx * 0.58f - idx * 2.0f).coerceAtLeast(3f),
@@ -791,26 +916,31 @@ fun PufflePhysicsPlayground(
                     )
                 }
 
-                // Active Power Juice Aura around Puffle inside Sanctuary Level
-                if (PowerJuice.SLURP_SHIELD in latestJuices) {
+                // Active Timed Invincibility / Power Juice Auras around Puffle
+                if (latestTimedPowerUps.isInvincible || PowerJuice.SLURP_SHIELD in latestJuices) {
+                    val shieldColor = if (latestTimedPowerUps.isInvincible) GoldCoin else CyanPulse
                     drawCircle(
-                        color = CyanPulse.copy(alpha = 0.22f),
-                        radius = puffleRadiusPx * 1.28f,
+                        brush = Brush.radialGradient(
+                            colors = listOf(shieldColor.copy(alpha = 0.36f), Color.Transparent),
+                            center = Offset(body.x, body.y),
+                            radius = puffleRadiusPx * 1.65f
+                        ),
+                        radius = puffleRadiusPx * 1.65f,
                         center = Offset(body.x, body.y)
                     )
                     drawCircle(
-                        color = CyanPulse,
+                        color = shieldColor,
                         radius = puffleRadiusPx * 1.28f,
                         center = Offset(body.x, body.y),
                         style = Stroke(width = 3.5f)
                     )
                 }
-                if (PowerJuice.MAGNET_NECTAR in latestJuices) {
+                if (latestTimedPowerUps.isMagnetActive || PowerJuice.MAGNET_NECTAR in latestJuices) {
                     for (orb in 0..2) {
                         val a = wavePhase * 3f + orb * 2.09f
                         drawCircle(
                             color = GoldCoin,
-                            radius = 5f,
+                            radius = 5.5f,
                             center = Offset(
                                 body.x + cos(a) * puffleRadiusPx * 1.42f,
                                 body.y + sin(a) * puffleRadiusPx * 1.42f

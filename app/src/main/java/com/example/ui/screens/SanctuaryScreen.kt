@@ -89,6 +89,7 @@ import com.example.data.catalog.GameCatalog
 import com.example.data.catalog.HollowQuest
 import com.example.data.catalog.SpeciesColorPresets
 import com.example.data.model.AnimationStyle
+import com.example.data.model.ArcadePowerUpType
 import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetAbility
@@ -96,6 +97,8 @@ import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
 import com.example.ui.model.PuffleState
 import com.example.data.model.SanctuaryLevel
+import com.example.data.model.TimedPowerUpState
+import com.example.data.model.TrailStyle
 import com.example.data.model.UserProfile
 import com.example.data.catalog.CreatureTraits
 import com.example.domain.GeneticsEngine
@@ -145,6 +148,8 @@ fun SanctuaryScreen(
     onCreateCustomPet: (String, String, String, FinishStyle, EyeStyle, AnimationStyle) -> Unit,
     onCompleteQuest: (HollowQuest) -> Unit,
     onPlayRolloRush: () -> Unit,
+    selectedTrail: TrailStyle = TrailStyle.AURORA_STREAM,
+    onOpenOracle: () -> Unit = {},
     onSwitchMode: (PuffleTab) -> Unit = { tab ->
         if (tab == PuffleTab.ROLLO_RUSH) onPlayRolloRush()
     },
@@ -159,6 +164,7 @@ fun SanctuaryScreen(
     var bonusRolls by remember { mutableIntStateOf(2) }
     var interlevelScore by remember { mutableStateOf(0L) }
     var interlevelCoins by remember { mutableStateOf(0L) }
+    var interlevelTimedPowerUps by remember { mutableStateOf(TimedPowerUpState()) }
     var isInterlevelGameOver by remember { mutableStateOf(false) }
     var lastLostPoints by remember { mutableStateOf(0L) }
     var endlessInterlevelEnabled by remember { mutableStateOf(true) }
@@ -394,7 +400,7 @@ fun SanctuaryScreen(
                                 )
                         )
 
-                        // Physics-based Rolling & Bouncing Interlevel Stage (with Coins, Power-Up Orbs, Obstacles & End-of-Level Bumper)
+                        // Physics-based Rolling & Bouncing Interlevel Stage (with Coins, Timed Power-Up Orbs, Obstacles & End-of-Level Bumper)
                         PufflePhysicsPlayground(
                             pet = activePet,
                             puffleSizeDp = 114.dp,
@@ -406,6 +412,8 @@ fun SanctuaryScreen(
                             isGameOver = isInterlevelGameOver,
                             controller = rollController,
                             activeJuices = activeJuices,
+                            selectedTrail = selectedTrail,
+                            timedPowerUps = interlevelTimedPowerUps,
                             hasEndLevelBumper = true,
                             endBumperColor = featuredJuiceColor,
                             onCoinCollected = {
@@ -420,6 +428,22 @@ fun SanctuaryScreen(
                                 bonusRolls++
                                 interlevelScore += 60L
                                 lastBounceNotice = "Rolled by ${collectedJuice.label}! +1 Bonus Roll & +60 pts!"
+                            },
+                            onTimedPowerUpCollected = { powerType ->
+                                interlevelTimedPowerUps = interlevelTimedPowerUps.activate(powerType)
+                                bonusRolls++
+                                interlevelScore += 80L
+                                lastBounceNotice = "${powerType.label} Active (${powerType.durationSec.toInt()}s)!"
+                            },
+                            onTimedPowerUpTick = { dt ->
+                                if (interlevelTimedPowerUps.timers.isNotEmpty()) {
+                                    interlevelTimedPowerUps = interlevelTimedPowerUps.tick(dt)
+                                }
+                            },
+                            onObstacleSmashedWhileInvincible = {
+                                interlevelScore += 90L
+                                interlevelCoins += 4L
+                                lastBounceNotice = "Starlight Smash! +90 pts & +4c!"
                             },
                             onEndLevelBumperHit = {
                                 val clearedLevel = currentLevel
@@ -447,6 +471,7 @@ fun SanctuaryScreen(
                                 interlevelScore = (interlevelScore - lost).coerceAtLeast(0L)
                                 lastLostPoints = lost
                                 isInterlevelGameOver = true
+                                interlevelTimedPowerUps = TimedPowerUpState()
                                 lastBounceNotice = "Hit Obstacle! -$lost pts • Game Over!"
                             },
                             onPuffleTapped = {
@@ -459,6 +484,36 @@ fun SanctuaryScreen(
                             },
                             modifier = Modifier.fillMaxSize()
                         ) { bodyState ->
+                            // Timed Power-Up Countdown Pills inside Interlevel stage
+                            if (interlevelTimedPowerUps.timers.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 10.dp, bottom = 36.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ArcadePowerUpType.entries.forEach { pType ->
+                                        val rem = interlevelTimedPowerUps.remainingSeconds(pType)
+                                        if (rem > 0f) {
+                                            val pCol = Color(GeneticsEngine.parseHexSafe(pType.accentHex))
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.68f),
+                                                border = BorderStroke(1.dp, pCol),
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = "${pType.label.substringBefore(" ")} ${"%.1f".format(rem)}s",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = pCol,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             Surface(
                                 color = Color.Black.copy(alpha = 0.52f),
                                 shape = RoundedCornerShape(50),
@@ -801,6 +856,18 @@ fun SanctuaryScreen(
                                 Icon(Icons.Filled.Checkroom, contentDescription = "Roll to Style and Lab", tint = VioletPrism, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Roll to Lab", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    SoundEngine.play(SoundEffect.UI_HOVER_CHIME)
+                                    onOpenOracle()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("open_oracle_sanctuary")
+                            ) {
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = "Ask Sprite Oracle", tint = GoldCoin, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Oracle AI", maxLines = 1)
                             }
                         }
 
