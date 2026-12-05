@@ -2,11 +2,21 @@ package com.example.ui.screens
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,10 +80,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -84,12 +99,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import kotlin.math.cos
+import kotlin.math.max
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.audio.SoundEffect
 import com.example.audio.SoundEngine
 import com.example.data.catalog.GameCatalog
@@ -126,7 +144,14 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.random.Random
 
-private enum class RunnerState { READY, RUNNING, FINISHED }
+private enum class RunnerState { READY, ELEVATOR, RUNNING, FINISHED }
+
+private const val ELEVATOR_DURATION = 1.2f
+private const val ELEVATOR_HEIGHT = 220f
+private const val ELEVATOR_PLATFORM_HALF = 34f
+private const val ELEVATOR_PLATFORM_HEIGHT = 8f
+private const val ELEVATOR_PLATFORM_BASE = 4f
+private const val ELEVATOR_PLATFORM_Y_OFFSET = 26f
 
 private enum class PickupKind {
     COIN,
@@ -144,6 +169,7 @@ private enum class PickupKind {
 
 private data class RolloZoneTheme(
     val name: String,
+    val biomeName: String,
     val skyTop: Color,
     val skyBottom: Color,
     val mountainColor: Color,
@@ -153,18 +179,51 @@ private data class RolloZoneTheme(
 )
 
 private fun levelToZoneTheme(level: SanctuaryLevel, lap: Int): RolloZoneTheme {
-    val skyTop = Color(GeneticsEngine.parseHexSafe(level.skyTopHex))
-    val skyBottom = Color(GeneticsEngine.parseHexSafe(level.skyBottomHex))
+    // Biome pack: distinct palettes per level band (Meadow / Forest / Crystal / Candy / Desert / Ocean / Snow / Neon)
+    val biome = when (level.levelNumber) {
+        in 1..2 -> 0   // Meadow
+        in 3..4 -> 1   // Forest
+        in 5..6 -> 2   // Crystal
+        in 7..8 -> 3   // Candy
+        in 9..10 -> 4  // Desert
+        in 11..12 -> 5 // Ocean
+        in 13..14 -> 6 // Snow
+        else -> 7      // Neon
+    }
+    val biomeName = when (biome) {
+        0 -> "Meadow"; 1 -> "Forest"; 2 -> "Crystal"; 3 -> "Candy"
+        4 -> "Desert"; 5 -> "Ocean"; 6 -> "Snow"; else -> "Neon"
+    }
+    val palette = when (biome) {
+        0 -> listOf(Color(0xFFE0F2FE), Color(0xFFFCE7F3), Color(0xFFC4B5FD), Color(0xFFA7F3D0), Color(0xFFFDE68A), Color(0xFFF9A8D4))
+        1 -> listOf(Color(0xFFD1FAE5), Color(0xFFDCFCE7), Color(0xFF6EE7B7), Color(0xFF34D399), Color(0xFFA7F3D0), Color(0xFF6EE7B7))
+        2 -> listOf(Color(0xFFEDE9FE), Color(0xFFDDD6FE), Color(0xFFA78BFA), Color(0xFFC4B5FD), Color(0xFFE9D5FF), Color(0xFFC084FC))
+        3 -> listOf(Color(0xFFFCE7F3), Color(0xFFFDF2F8), Color(0xFFF9A8D4), Color(0xFFFBCFE8), Color(0xFFFDE68A), Color(0xFFF472B6))
+        4 -> listOf(Color(0xFFFEF3C7), Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFFBBF24), Color(0xFFFDE68A), Color(0xFFF97316))
+        5 -> listOf(Color(0xFFDBEAFE), Color(0xFFBFDBFE), Color(0xFF60A5FA), Color(0xFF38BDF8), Color(0xFF7DD3FC), Color(0xFF0EA5E9))
+        6 -> listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0), Color(0xFFCBD5E1), Color(0xFFE0F2FE), Color(0xFFF8FAFC), Color(0xFF93C5FD))
+        else -> listOf(Color(0xFF1E1B4B), Color(0xFF312E81), Color(0xFF8B5CF6), Color(0xFF22D3EE), Color(0xFFA78BFA), Color(0xFFF472B6))
+    }
+    val skyTop = palette[0]
+    val skyBottom = palette[1]
+    val mountain = palette[2]
+    val hillTop = palette[3]
+    val hillBottom = palette[4]
+    val ridge = palette[5]
     return RolloZoneTheme(
         name = if (lap > 1) "Lv.${level.levelNumber} ${level.title} (Lap $lap)" else "Lv.${level.levelNumber}: ${level.title}",
+        biomeName = biomeName,
         skyTop = skyTop,
         skyBottom = skyBottom,
-        mountainColor = skyBottom.copy(alpha = 0.78f),
-        hillTop = Color(GeneticsEngine.parseHexSafe(level.hillTopHex)),
-        hillBottom = Color(GeneticsEngine.parseHexSafe(level.hillBottomHex)),
-        ridgeAccent = Color(GeneticsEngine.parseHexSafe(level.ridgeAccentHex))
+        mountainColor = mountain.copy(alpha = 0.62f),
+        hillTop = hillTop,
+        hillBottom = hillBottom,
+        ridgeAccent = ridge
     )
 }
+
+private fun nightAmount(phase: Float): Float =
+    ((1f - cos(phase * 2f * PI.toFloat())) / 2f).coerceIn(0f, 1f)
 
 private data class RolloPickup(
     var x: Float,
@@ -176,11 +235,26 @@ private data class RolloPickup(
     var collected: Boolean = false
 )
 
+private enum class RolloHazardKind { CRATE, SPIKE, ENEMY, BOUNCE, SLIME, OVERHEAD }
+
+private fun hazardKindForBiome(biome: String, roll: Float): RolloHazardKind {
+    val table: List<Pair<Float, RolloHazardKind>> = when (biome) {
+        "Forest" -> listOf(0.20f to RolloHazardKind.CRATE, 0.36f to RolloHazardKind.SPIKE, 0.50f to RolloHazardKind.ENEMY, 0.72f to RolloHazardKind.BOUNCE, 0.86f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        "Crystal" -> listOf(0.18f to RolloHazardKind.CRATE, 0.52f to RolloHazardKind.SPIKE, 0.66f to RolloHazardKind.ENEMY, 0.78f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        "Desert" -> listOf(0.42f to RolloHazardKind.CRATE, 0.58f to RolloHazardKind.SPIKE, 0.72f to RolloHazardKind.ENEMY, 0.86f to RolloHazardKind.BOUNCE, 0.93f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        "Snow" -> listOf(0.30f to RolloHazardKind.CRATE, 0.55f to RolloHazardKind.SPIKE, 0.68f to RolloHazardKind.ENEMY, 0.82f to RolloHazardKind.BOUNCE, 0.90f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        "Ocean" -> listOf(0.22f to RolloHazardKind.CRATE, 0.40f to RolloHazardKind.SPIKE, 0.58f to RolloHazardKind.ENEMY, 0.74f to RolloHazardKind.BOUNCE, 0.86f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        "Neon" -> listOf(0.20f to RolloHazardKind.CRATE, 0.38f to RolloHazardKind.SPIKE, 0.60f to RolloHazardKind.ENEMY, 0.76f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+        else -> listOf(0.25f to RolloHazardKind.CRATE, 0.45f to RolloHazardKind.SPIKE, 0.62f to RolloHazardKind.ENEMY, 0.75f to RolloHazardKind.BOUNCE, 0.88f to RolloHazardKind.SLIME, 1f to RolloHazardKind.OVERHEAD)
+    }
+    return table.firstOrNull { roll < it.first }?.second ?: table.last().second
+}
 private data class RolloHazard(
     var x: Float,
     var width: Float,
     var height: Float,
-    val isCrate: Boolean,
+    val kind: RolloHazardKind,
+    val lane: Int = 0,
     var smashed: Boolean = false
 )
 
@@ -278,6 +352,10 @@ fun RolloRushScreen(
     var distanceMeters by remember { mutableLongStateOf(0L) }
     var nextMilestoneMeters by remember { mutableLongStateOf(160L) }
     var playerNormY by remember { mutableFloatStateOf(0f) }
+    var playerLane by remember { mutableIntStateOf(0) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    var verticalDragAccum by remember { mutableFloatStateOf(0f) }
+    var laneSwipeConsumed by remember { mutableStateOf(false) }
     var playerVelY by remember { mutableFloatStateOf(0f) }
     var rollMomentum by remember { mutableFloatStateOf(1.0f) }
     var feverCharge by remember { mutableFloatStateOf(0f) }
@@ -337,8 +415,10 @@ fun RolloRushScreen(
     var cloudSoarTriggeredThisJump by remember { mutableStateOf(false) }
     var wasAirborne by remember { mutableStateOf(false) }
     var cameraElevation by remember { mutableFloatStateOf(0f) }
-    var playerSquashX by remember { mutableFloatStateOf(1f) }
-    var playerSquashY by remember { mutableFloatStateOf(1f) }
+    var dayNightPhase by remember { mutableFloatStateOf(0f) }
+    var isSliding by remember { mutableStateOf(false) }
+    var slideTimer by remember { mutableFloatStateOf(0f) }
+    var elevatorTimer by remember { mutableFloatStateOf(0f) }
 
     var score by remember { mutableLongStateOf(0L) }
     var lastLostPoints by remember { mutableLongStateOf(0L) }
@@ -397,11 +477,14 @@ fun RolloRushScreen(
         distanceMeters = 0L
         nextMilestoneMeters = 160L
         playerNormY = 0f
-        playerVelY = 0f
+        playerVelY = 820f
         rollMomentum = if (petWellCaredFor) 1.28f else 1.0f
         feverCharge = if (petWellCaredFor) 0.25f else 0f
         feverTimer = 0f
         jumpsUsed = 0
+        playerLane = 0
+        dragAccum = 0f
+        laneSwipeConsumed = false
         rollAngle = 0f
         dashTimer = 0f
         dashCooldown = 0f
@@ -417,8 +500,10 @@ fun RolloRushScreen(
         cloudSoarTriggeredThisJump = false
         wasAirborne = false
         cameraElevation = 0f
-        playerSquashX = 1f
-        playerSquashY = 1f
+        dayNightPhase = 0f
+        elevatorTimer = 0f
+        isSliding = false
+        slideTimer = 0f
         score = 0L
         lastLostPoints = 0L
         coinsCollected = 0L
@@ -433,6 +518,7 @@ fun RolloRushScreen(
         callouts.clear()
         statusBanner = "Endless Lv.${currentLevel.levelNumber}: ${currentLevel.title}! Bounce at ${currentLevel.goalMeters}m!"
         SoundEngine.play(SoundEffect.UI_CONFIRM)
+        addCallout("LAUNCH!", GoldCoin, 0.24f, 0.40f)
     }
 
     fun finishAndSaveRun(victoryBank: Boolean) {
@@ -502,14 +588,10 @@ fun RolloRushScreen(
             jumpsUsed = 1
             wasAirborne = true
             hapticTap()
-            playerSquashX = 0.82f
-            playerSquashY = 1.24f
             SoundEngine.play(SoundEffect.CARE_PLAY)
         } else if (jumpsUsed < maxJumps) {
             playerVelY = 710f * jumpPower
             jumpsUsed++
-            playerSquashX = 0.84f
-            playerSquashY = 1.20f
             SoundEngine.play(SoundEffect.ABILITY_FROST_BEAM)
             ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.25f, 0.65f)
             addCallout("DOUBLE HOP!", CyanPulse, 0.24f, 0.52f)
@@ -571,6 +653,13 @@ fun RolloRushScreen(
                 lastNanos = nanos
                 worldScroll += dt * 0.65f
                 rollAngle = (rollAngle + dt * 165f) % 360f
+                if (runnerState == RunnerState.ELEVATOR) {
+                    elevatorTimer = (elevatorTimer - dt).coerceAtLeast(0f)
+                    playerNormY = (elevatorTimer / ELEVATOR_DURATION) * ELEVATOR_HEIGHT
+                    if (elevatorTimer <= 0f) {
+                        resetAndStart()
+                    }
+                }
             }
         }
     }
@@ -581,6 +670,7 @@ fun RolloRushScreen(
         var lastNanos = 0L
         var pickupSpawnDist = 0f
         var hazardSpawnDist = 0f
+        var lastHazardLane = 99
 
         while (runnerState == RunnerState.RUNNING) {
             withFrameNanos { nanos ->
@@ -671,6 +761,7 @@ fun RolloRushScreen(
 
                 worldScroll += speed * dt * 6.0f
                 distanceMeters += (speed * dt * 42f).roundToInt().toLong().coerceAtLeast(1L)
+                dayNightPhase = ((distanceMeters / 300f) % 1f)
                 rollAngle = (rollAngle + dt * (390f * rollMomentum + if (dashTimer > 0f) 440f else 0f)) % 360f
 
                 // End-of-Level Bounce Gate -> Endless Transition to Next Level!
@@ -683,8 +774,6 @@ fun RolloRushScreen(
                     playerVelY = maxOf(playerVelY, 890f)
                     playerNormY = maxOf(playerNormY, 16f)
                     wasAirborne = true
-                    playerSquashX = 0.72f
-                    playerSquashY = 1.32f
                     rollMomentum = (rollMomentum + 0.36f).coerceAtMost(2.55f)
                     feverCharge = (feverCharge + 0.35f).coerceAtMost(1f)
 
@@ -730,11 +819,13 @@ fun RolloRushScreen(
                 val glideFactor = (if (hasGlide && !isHoldingDive && playerVelY < 0f) 690f else 1920f) * gravityBuff
                 playerVelY -= glideFactor * dt
                 playerNormY += playerVelY * dt
+                if (isSliding) {
+                    slideTimer = (slideTimer - dt).coerceAtLeast(0f)
+                    if (slideTimer <= 0f) isSliding = false
+                }
                 if (playerNormY <= 0f) {
                     if (wasAirborne) {
-                        val impactSquash = (abs(playerVelY) / 1450f).coerceIn(0.08f, 0.28f)
-                        playerSquashX = 1f + impactSquash
-                        playerSquashY = 1f - impactSquash * 0.78f
+                        // impact squash handled by velocity-based squash/stretch in render
                     }
                     if (wasAirborne && maxAirThisJump > 55f) {
                         if (slope > 2f && isHoldingDive) {
@@ -758,11 +849,6 @@ fun RolloRushScreen(
                     maxAirThisJump = 0f
                     cloudSoarTriggeredThisJump = false
                 }
-                val squashRecover = (dt * 11f).coerceAtMost(1f)
-                val targetSquashX = if (isHoldingDive && playerNormY <= 6f) 1.12f else 1f
-                val targetSquashY = if (isHoldingDive && playerNormY <= 6f) 0.88f else 1f
-                playerSquashX += (targetSquashX - playerSquashX) * squashRecover
-                playerSquashY += (targetSquashY - playerSquashY) * squashRecover
 
                 trailPoints.add(0, playerX to playerNormY)
                 if (trailPoints.size > 16) trailPoints.removeAt(trailPoints.lastIndex)
@@ -861,13 +947,26 @@ fun RolloRushScreen(
                 hazardSpawnDist += speed * dt
                 if (hazardSpawnDist >= 0.80f) {
                     hazardSpawnDist = 0f
-                    val isCrate = Random.nextFloat() < 0.52f
+                    val roll = Random.nextFloat()
+                    val kind = hazardKindForBiome(currentZone.biomeName, roll)
+                    val candidates = listOf(-1, 0, 1).filter { it != lastHazardLane }
+                    val lane = candidates.random()
+                    lastHazardLane = lane
+                    val (w, h) = when (kind) {
+                        RolloHazardKind.CRATE -> 0.062f to 54f
+                        RolloHazardKind.SPIKE -> 0.052f to 42f
+                        RolloHazardKind.ENEMY -> 0.058f to 58f
+                        RolloHazardKind.BOUNCE -> 0.070f to 24f
+                        RolloHazardKind.SLIME -> 0.060f to 30f
+                        RolloHazardKind.OVERHEAD -> 0.130f to 38f
+                    }
                     hazards.add(
                         RolloHazard(
                             x = 1.16f,
-                            width = 0.062f,
-                            height = if (isCrate) 54f else 42f,
-                            isCrate = isCrate
+                            width = w,
+                            height = h,
+                            kind = kind,
+                            lane = lane
                         )
                     )
                 }
@@ -1022,7 +1121,18 @@ fun RolloRushScreen(
                 for (i in hazards.indices.reversed()) {
                     val h = hazards[i]
                     h.x -= speed * dt
-                    if (!h.smashed && abs(h.x - playerX) < 0.052f && playerNormY < h.height) {
+                    val ducking = isSliding && h.kind == RolloHazardKind.OVERHEAD
+                    if (!h.smashed && h.lane == playerLane && abs(h.x - playerX) < (h.width / 2f + 0.02f) && playerNormY < h.height && !ducking) {
+                        if (h.kind == RolloHazardKind.BOUNCE) {
+                            playerVelY = 1100f
+                            playerNormY = max(playerNormY, h.height + 8f)
+                            h.smashed = true
+                            awardScore(25L)
+                            ParticleBus.emit(BurstStyle.SUGAR_NOVA, 0.24f, 0.60f)
+                            SoundEngine.play(SoundEffect.UNLOCK_BELLS)
+                            addCallout("BOUNCE! +25", MintGlow, 0.26f, 0.56f)
+                            continue
+                        }
                         if (starShieldActive) {
                             // Star Shield invincibility: plow straight through the obstacle
                             h.smashed = true
@@ -1040,8 +1150,8 @@ fun RolloRushScreen(
                             ParticleBus.emit(BurstStyle.SPARKLE_CLICK, 0.24f, 0.68f)
                             addCallout("HIT! -${lostPts} PTS", CoralPop, 0.26f, 0.56f)
                             statusBanner = "HIT OBSTACLE! -${lostPts} pts • Game Over!"
-                            hapticTap()
-                            finishAndSaveRun(victoryBank = false)
+                                                         hapticTap()
+                             finishAndSaveRun(victoryBank = false)
                             break
                         }
                     }
@@ -1072,7 +1182,7 @@ fun RolloRushScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (runnerState == RunnerState.RUNNING) currentZone.name else "Rollo Rush • Lv.${stageLevel.levelNumber}",
+                        text = if (runnerState == RunnerState.RUNNING) "${currentZone.biomeName} • ${currentZone.name}" else "Rollo Rush • Lv.${stageLevel.levelNumber}",
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1251,7 +1361,15 @@ fun RolloRushScreen(
                     .background(
                         Brush.verticalGradient(
                             if (feverTimer > 0f) listOf(Color(0xFF3B0764), Color(0xFF1D4ED8))
-                            else listOf(currentZone.skyTop, currentZone.skyBottom)
+                            else {
+                                val na = nightAmount(dayNightPhase)
+                                val nightTop = Color(0xFF0B1026)
+                                val nightBottom = Color(0xFF1E1B4B)
+                                listOf(
+                                    lerp(currentZone.skyTop, nightTop, na),
+                                    lerp(currentZone.skyBottom, nightBottom, na)
+                                )
+                            }
                         ),
                         RoundedCornerShape(24.dp)
                     )
@@ -1271,17 +1389,51 @@ fun RolloRushScreen(
                             }
                         )
                     }
+                    .pointerInput(runnerState) {
+                        detectDragGestures(
+                            onDragStart = { dragAccum = 0f; verticalDragAccum = 0f; laneSwipeConsumed = false },
+                            onDragEnd = { dragAccum = 0f; verticalDragAccum = 0f; laneSwipeConsumed = false },
+                            onDragCancel = { dragAccum = 0f; verticalDragAccum = 0f; laneSwipeConsumed = false }
+                        ) { change, dragAmount ->
+                            if (runnerState == RunnerState.RUNNING && !laneSwipeConsumed) {
+                                dragAccum += dragAmount.x
+                                verticalDragAccum += dragAmount.y
+                                if (dragAccum > 60f) {
+                                    playerLane = (playerLane + 1).coerceAtMost(1)
+                                    laneSwipeConsumed = true
+                                } else if (dragAccum < -60f) {
+                                    playerLane = (playerLane - 1).coerceAtLeast(-1)
+                                    laneSwipeConsumed = true
+                                } else if (verticalDragAccum > 60f && playerNormY <= 0f) {
+                                    isSliding = true
+                                    slideTimer = 0.7f
+                                    laneSwipeConsumed = true
+                                }
+                            }
+                            change.consume()
+                        }
+                    }
             ) {
                 val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
                 val groundBaseY = heightPx * 0.72f + cameraElevation
 
+                Image(
+                    painter = painterResource(id = R.drawable.game_backdrop),
+                    contentDescription = "Candy-fantasy Rollo Rush backdrop",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.35f)
+                )
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    val na = if (feverTimer > 0f) 0f else nightAmount(dayNightPhase)
                     // Twinkling sky stars & rolling clouds
                     for (s in 0..10) {
                         val sx = ((s * 0.19f + 0.08f - (worldScroll * 0.04f) % 1f) + 1f) % 1f * size.width
                         val sy = (0.10f + (s % 4) * 0.08f) * size.height
-                        drawCircle(Color.White.copy(alpha = 0.55f), radius = if (s % 2 == 0) 2.5f else 1.5f, center = Offset(sx, sy))
+                        val starAlpha = (0.30f + 0.55f * nightAmount(dayNightPhase)).coerceIn(0.2f, 0.85f)
+                        drawCircle(Color.White.copy(alpha = starAlpha), radius = if (s % 2 == 0) 2.5f else 1.5f, center = Offset(sx, sy))
                     }
                     val cloudScreenY = groundBaseY - 210f
                     if (cloudScreenY > -40f) {
@@ -1309,7 +1461,7 @@ fun RolloRushScreen(
                         lineTo(size.width, groundBaseY)
                         close()
                     }
-                    drawPath(mountainPath, color = currentZone.mountainColor.copy(alpha = 0.78f))
+                    drawPath(mountainPath, color = lerp(currentZone.mountainColor, Color(0xFF1E1B4B), na).copy(alpha = 0.78f))
 
                     // Rolling Candy-Snow Hills Foreground
                     val hillPath = Path().apply {
@@ -1328,7 +1480,10 @@ fun RolloRushScreen(
                         hillPath,
                         brush = Brush.verticalGradient(
                             if (feverTimer > 0f) listOf(Color(0xFFF472B6), Color(0xFF7C3AED))
-                            else listOf(currentZone.hillTop, currentZone.hillBottom)
+                            else listOf(
+                                lerp(currentZone.hillTop, Color(0xFF1E3A8A), na),
+                                lerp(currentZone.hillBottom, Color(0xFF312E81), na)
+                            )
                         )
                     )
                     val crestPath = Path().apply {
@@ -1342,7 +1497,7 @@ fun RolloRushScreen(
                     }
                     drawPath(
                         crestPath,
-                        color = if (feverTimer > 0f) GoldCoin else currentZone.ridgeAccent,
+                        color = if (feverTimer > 0f) GoldCoin else lerp(currentZone.ridgeAccent, Color(0xFF818CF8), na),
                         style = Stroke(width = 7f, cap = StrokeCap.Round)
                     )
 
@@ -1387,6 +1542,22 @@ fun RolloRushScreen(
                         }
                     }
 
+                    // Elevator platform during descent into the mini-game
+                    if (runnerState == RunnerState.ELEVATOR) {
+                        val px = 0.22f * size.width
+                        val py = groundBaseY + hillHeightPx(worldScroll, 0.22f) - playerNormY - ELEVATOR_PLATFORM_Y_OFFSET
+                        drawRect(
+                            color = Color(0xFF94A3B8).copy(alpha = 0.85f),
+                            topLeft = Offset(px - ELEVATOR_PLATFORM_HALF, py + ELEVATOR_PLATFORM_Y_OFFSET),
+                            size = Size(ELEVATOR_PLATFORM_HALF * 2f, ELEVATOR_PLATFORM_HEIGHT)
+                        )
+                        drawRect(
+                            color = Color(0xFF64748B),
+                            topLeft = Offset(px - ELEVATOR_PLATFORM_HALF, py + ELEVATOR_PLATFORM_Y_OFFSET + ELEVATOR_PLATFORM_HEIGHT),
+                            size = Size(ELEVATOR_PLATFORM_HALF * 2f, ELEVATOR_PLATFORM_BASE)
+                        )
+                    }
+
                     // Rainbow Speed Trail behind Puffle
                     trailPoints.forEachIndexed { idx, (tx, ty) ->
                         val alpha = ((1f - idx / 16f) * if (feverTimer > 0f) 0.80f else 0.48f).coerceIn(0f, 1f)
@@ -1408,7 +1579,7 @@ fun RolloRushScreen(
                         val cy = groundBaseY + hillHeightPx(worldScroll, item.x) - item.y - 26f
                         when (item.kind) {
                             PickupKind.COIN -> {
-                                drawCircle(GoldCoin, 13f, Offset(cx, cy))
+                                drawCircle(Color(0xFFFDE68A), 13f, Offset(cx, cy))
                                 drawCircle(Color.White.copy(alpha = 0.65f), 4.5f, Offset(cx - 4f, cy - 4f))
                             }
                             PickupKind.STAR_GEM -> {
@@ -1583,36 +1754,103 @@ fun RolloRushScreen(
                         }
                     }
 
+                    // Subtle lane indicators for readability
+                    for (l in -1..1) {
+                        val lx = (0.22f + l * 0.18f) * size.width
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.08f),
+                            start = Offset(lx, 0f),
+                            end = Offset(lx, size.height),
+                            strokeWidth = 2f
+                        )
+                    }
+
                     // Hazards (Spikes & Breakable Candy Crates)
                     hazards.forEach { hz ->
-                        val hx = hz.x * size.width
+                        val hx = hz.x * size.width + hz.lane * size.width * 0.18f
                         val hy = groundBaseY + hillHeightPx(worldScroll, hz.x)
-                        if (hz.isCrate) {
-                            drawRect(
-                                color = Color(0xFFA855F7),
-                                topLeft = Offset(hx - 24f, hy - hz.height),
-                                size = Size(48f, hz.height)
-                            )
-                            drawRect(
-                                color = Color.White.copy(alpha = 0.60f),
-                                topLeft = Offset(hx - 24f, hy - hz.height),
-                                size = Size(48f, hz.height),
-                                style = Stroke(width = 3f)
-                            )
-                            drawLine(
-                                color = Color(0xFFFDE047).copy(alpha = 0.8f),
-                                start = Offset(hx - 20f, hy - hz.height + 4f),
-                                end = Offset(hx + 20f, hy - 4f),
-                                strokeWidth = 3f
-                            )
-                        } else {
-                            val spike = Path().apply {
-                                moveTo(hx - 21f, hy)
-                                lineTo(hx, hy - hz.height)
-                                lineTo(hx + 21f, hy)
-                                close()
+                        when (hz.kind) {
+                            RolloHazardKind.CRATE -> {
+                                drawRect(
+                                    color = Color(0xFFC4B5FD),
+                                    topLeft = Offset(hx - 24f, hy - hz.height),
+                                    size = Size(48f, hz.height)
+                                )
+                                drawRect(
+                                    color = Color.White.copy(alpha = 0.60f),
+                                    topLeft = Offset(hx - 24f, hy - hz.height),
+                                    size = Size(48f, hz.height),
+                                    style = Stroke(width = 3f)
+                                )
+                                drawLine(
+                                    color = Color(0xFFFDE047).copy(alpha = 0.8f),
+                                    start = Offset(hx - 20f, hy - hz.height + 4f),
+                                    end = Offset(hx + 20f, hy - 4f),
+                                    strokeWidth = 3f
+                                )
                             }
-                            drawPath(spike, color = CoralPop)
+                            RolloHazardKind.SPIKE -> {
+                                val spike = Path().apply {
+                                    moveTo(hx - 21f, hy)
+                                    lineTo(hx, hy - hz.height)
+                                    lineTo(hx + 21f, hy)
+                                    close()
+                                }
+                                drawPath(spike, color = Color(0xFFF9A8D4))
+                                drawPath(spike, color = Color.White.copy(alpha = 0.35f), style = Stroke(width = 2f))
+                            }
+                            RolloHazardKind.ENEMY -> {
+                                drawRoundRect(
+                                    color = Color(0xFFFF8A8A),
+                                    topLeft = Offset(hx - 22f, hy - hz.height),
+                                    size = Size(44f, hz.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(10f, 10f)
+                                )
+                                drawCircle(Color.White, 6f, Offset(hx - 8f, hy - hz.height + 12f))
+                                drawCircle(Color(0xFF3B2F5C), 3f, Offset(hx - 8f, hy - hz.height + 12f))
+                            }
+                            RolloHazardKind.BOUNCE -> {
+                                drawRoundRect(
+                                    color = Color(0xFF7DD3A8),
+                                    topLeft = Offset(hx - 26f, hy - hz.height),
+                                    size = Size(52f, hz.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(14f, 14f)
+                                )
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    start = Offset(hx - 18f, hy - hz.height + 6f),
+                                    end = Offset(hx + 18f, hy - hz.height + 6f),
+                                    strokeWidth = 3f
+                                )
+                            }
+                            RolloHazardKind.SLIME -> {
+                                drawRoundRect(
+                                    color = Color(0xFF86EFAC).copy(alpha = 0.85f),
+                                    topLeft = Offset(hx - 24f, hy - hz.height),
+                                    size = Size(48f, hz.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(24f, 24f)
+                                )
+                                drawCircle(
+                                    color = Color(0xFF22C55E).copy(alpha = 0.6f),
+                                    radius = 6f,
+                                    center = Offset(hx, hy - hz.height / 2f)
+                                )
+                            }
+                            RolloHazardKind.OVERHEAD -> {
+                                // Hanging bar you must slide under
+                                drawRoundRect(
+                                    color = Color(0xFFFBBF24).copy(alpha = 0.85f),
+                                    topLeft = Offset(hx - 40f, hy - hz.height),
+                                    size = Size(80f, 14f),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f, 6f)
+                                )
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    start = Offset(hx - 36f, hy - hz.height + 7f),
+                                    end = Offset(hx + 36f, hy - hz.height + 7f),
+                                    strokeWidth = 2f
+                                )
+                            }
                         }
                     }
                 }
@@ -1623,13 +1861,17 @@ fun RolloRushScreen(
                 val slopeAngleDeg = (atan((hillSlope(worldScroll, 0.22f) / 140f).toDouble()) * (180.0 / PI)).toFloat()
                 val idleBob = if (runnerState == RunnerState.RUNNING) 0f else abs(sin(worldScroll * 3.2f)) * 18f
                 val diveTuckOffset = if (isHoldingDive && runnerState == RunnerState.RUNNING) 6f else 0f
-                val playerPxX = widthPx * 0.22f - puffleSizePx / 2f
-                val playerPxY = groundBaseY + hillHeightPx(worldScroll, 0.22f) - playerNormY - idleBob - puffleSizePx * 0.84f + diveTuckOffset
+                val playerPxX = widthPx * (0.22f + playerLane * 0.18f) - puffleSizePx / 2f
+                val playerPxY = groundBaseY + hillHeightPx(worldScroll, 0.22f) - playerNormY - idleBob - puffleSizePx * 0.84f + diveTuckOffset + if (isSliding) 18f else 0f
+                val squash = (1f - (playerVelY / 900f).coerceIn(-0.25f, 0.25f)).coerceIn(0.75f, 1.25f)
+                val stretch = (1f + (playerVelY / 900f).coerceIn(-0.25f, 0.25f)).coerceIn(0.75f, 1.25f)
 
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(playerPxX.roundToInt(), playerPxY.roundToInt()) }
-                        .size(puffleSizeDp),
+                        .size(puffleSizeDp)
+                        .shadow(8.dp, CircleShape)
+                        .graphicsLayer(scaleX = if (isSliding) 1.35f else stretch, scaleY = if (isSliding) 0.55f else squash),
                     contentAlignment = Alignment.Center
                 ) {
                     if (shieldReady || feverTimer > 0f || isPowerInvincible || (isHoldingDive && rollMomentum > 1.3f)) {
@@ -1644,14 +1886,30 @@ fun RolloRushScreen(
                             drawCircle(auraCol, size.minDimension * 0.56f, style = Stroke(width = 4f))
                         }
                     }
-                    PuffleAvatarCanvas(
-                        pet = activePet,
-                        rollAngleDegrees = rollAngle + slopeAngleDeg * 0.35f,
-                        isRollingMode = true,
-                        externalSquashX = playerSquashX,
-                        externalSquashY = playerSquashY,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    // Round fluffy Sprite Puffle avatar (pastel candy-fantasy re-skin)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val r = size.minDimension * 0.34f
+                        // Fluffy body
+                        drawCircle(Color(0xFFFFB7D5), r, Offset(cx, cy))
+                        drawCircle(Color(0xFFFFD6E7), r * 0.72f, Offset(cx - r * 0.18f, cy - r * 0.22f))
+                        // Ears / tufts
+                        drawCircle(Color(0xFFFFB7D5), r * 0.28f, Offset(cx - r * 0.72f, cy - r * 0.55f))
+                        drawCircle(Color(0xFFFFB7D5), r * 0.28f, Offset(cx + r * 0.72f, cy - r * 0.55f))
+                        // Eyes
+                        drawCircle(Color.White, r * 0.22f, Offset(cx - r * 0.32f, cy - r * 0.08f))
+                        drawCircle(Color.White, r * 0.22f, Offset(cx + r * 0.32f, cy - r * 0.08f))
+                        drawCircle(Color(0xFF3B2F5C), r * 0.11f, Offset(cx - r * 0.32f, cy - r * 0.08f))
+                        drawCircle(Color(0xFF3B2F5C), r * 0.11f, Offset(cx + r * 0.32f, cy - r * 0.08f))
+                        drawCircle(Color.White, r * 0.05f, Offset(cx - r * 0.28f, cy - r * 0.14f))
+                        drawCircle(Color.White, r * 0.05f, Offset(cx + r * 0.36f, cy - r * 0.14f))
+                        // Blush
+                        drawCircle(Color(0xFFFF8FB1).copy(alpha = 0.55f), r * 0.16f, Offset(cx - r * 0.55f, cy + r * 0.18f))
+                        drawCircle(Color(0xFFFF8FB1).copy(alpha = 0.55f), r * 0.16f, Offset(cx + r * 0.55f, cy + r * 0.18f))
+                        // Leaf on head
+                        drawCircle(Color(0xFF7DD3A8), r * 0.14f, Offset(cx, cy - r * 0.92f))
+                    }
                 }
 
                 // Floating Arcade Popups
@@ -1702,13 +1960,25 @@ fun RolloRushScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                val titleScale = rememberInfiniteTransition(label = "titlePulse").animateFloat(
+                                    initialValue = 1f,
+                                    targetValue = 1.06f,
+                                    animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse)
+                                ).value
                                 Text(
-                                    text = if (runnerState == RunnerState.READY) {
-                                        "Endless Rollo • Lv.${currentLevel.levelNumber}"
-                                    } else {
-                                        "Endless Run Complete!"
+                                    text = when (runnerState) {
+                                        RunnerState.READY -> "Endless Rollo • Lv.${currentLevel.levelNumber}"
+                                        RunnerState.ELEVATOR -> "Descending..."
+                                        else -> "Endless Run Complete!"
                                     },
-                                    style = MaterialTheme.typography.headlineSmall
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    modifier = Modifier.graphicsLayer(scaleX = titleScale, scaleY = titleScale)
+                                )
+                                Image(
+                                    painter = painterResource(id = R.drawable.puffle_mascot),
+                                    contentDescription = "Rollo mascot",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(96.dp)
                                 )
                                 if (runnerState == RunnerState.FINISHED) {
                                     if (lastLostPoints > 0L) {
@@ -1747,22 +2017,46 @@ fun RolloRushScreen(
                                         )
                                     }
                                 } else {
+                                    val desc = if (runnerState == RunnerState.ELEVATOR) {
+                                        "Descending with ${activeJuices.size} power juices armed • ${activePet.name} ready!"
+                                    } else {
+                                        "Roll endlessly through Biome Levels 1–${GameCatalog.sanctuaryLevels.size}! Bounce off End-of-Level Gates, grab 1 of 6 temporary Power-Up Orbs (speed, magnet, shield, 2x score, super bounce, gold rush), and crack Pet Capsules!"
+                                    }
                                     Text(
-                                        "Roll endlessly through Biome Levels 1–${GameCatalog.sanctuaryLevels.size}! Bounce off End-of-Level Gates, grab 1 of 6 temporary Power-Up Orbs (speed, magnet, shield, 2x score, super bounce, gold rush), and crack Pet Capsules!",
+                                        desc,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (runnerState == RunnerState.ELEVATOR) MintGlow else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (runnerState == RunnerState.ELEVATOR) FontWeight.Bold else null
                                     )
                                 }
+                                val startInteraction = remember { MutableInteractionSource() }
+                                val startPressed by startInteraction.collectIsPressedAsState()
+                                val startScale by animateFloatAsState(
+                                    targetValue = if (startPressed) 0.96f else 1f,
+                                    label = "startScale"
+                                )
                                 Button(
-                                    onClick = { resetAndStart() },
-                                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("start_rollo_run_button")
+                                    onClick = {
+                                        runnerState = RunnerState.ELEVATOR
+                                        elevatorTimer = ELEVATOR_DURATION
+                                        playerNormY = ELEVATOR_HEIGHT
+                                        playerVelY = 0f
+                                        SoundEngine.play(SoundEffect.UI_CONFIRM)
+                                    },
+                                    enabled = runnerState != RunnerState.ELEVATOR,
+                                    interactionSource = startInteraction,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .graphicsLayer(scaleX = startScale, scaleY = startScale)
+                                        .testTag("start_rollo_run_button")
                                 ) {
                                     Icon(
                                         imageVector = if (runnerState == RunnerState.READY) Icons.Filled.PlayArrow else Icons.Filled.Refresh,
                                         contentDescription = "Start Rollo Rush"
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text(if (runnerState == RunnerState.READY) "Roll Endless Lv.${currentLevel.levelNumber}!" else "Roll Again!")
+                                    Text(if (runnerState == RunnerState.ELEVATOR) "Descending..." else if (runnerState == RunnerState.READY) "Roll Endless Lv.${currentLevel.levelNumber}!" else "Roll Again!")
                                 }
                             }
                         }
@@ -2359,12 +2653,14 @@ private fun RolloCareerStrip(
                     selected = reduceMotion,
                     onClick = { onToggleReduceMotion(!reduceMotion) },
                     label = { Text("Reduce motion", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                    border = BorderStroke(1.dp, if (reduceMotion) CyanPulse else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                     modifier = Modifier.testTag("rollo_reduce_motion")
                 )
                 FilterChip(
                     selected = hapticsEnabled,
                     onClick = { onToggleHaptics(!hapticsEnabled) },
                     label = { Text("Haptics", style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                    border = BorderStroke(1.dp, if (hapticsEnabled) MintGlow else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                     modifier = Modifier.testTag("rollo_haptics")
                 )
             }
@@ -2375,7 +2671,7 @@ private fun RolloCareerStrip(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Tap right to jump (twice = double hop), hold left to dive, bounce the gate to bank.",
+                        "Tap right to jump (twice = double hop), hold left to dive, swipe down to slide, bounce the gate to bank.",
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
