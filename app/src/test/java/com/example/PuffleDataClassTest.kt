@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.catalog.GameCatalog
 import com.example.data.model.AnimationStyle
 import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
@@ -8,11 +9,14 @@ import com.example.data.model.PetAbility
 import com.example.data.model.PetRecord
 import com.example.data.model.PhysicalMutation
 import com.example.data.model.Puffle
+import com.example.data.model.PuffleCareStats
 import com.example.data.model.PuffleGenetics
 import com.example.data.model.PuffleMutations
-import com.example.data.model.PuffleState
-import com.example.data.model.PuffleStats
 import com.example.data.model.RareMutation
+import com.example.data.model.ArcadePowerUpType
+import com.example.data.model.TimedPowerUpState
+import com.example.domain.TrailStyle
+import com.example.ui.model.PuffleState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,7 +25,7 @@ import org.junit.Test
 class PuffleDataClassTest {
 
     @Test
-    fun puffleStructureStoresGeneticsMutationsAndCurrentStatsCleanly() {
+    fun puffleStructureStoresGeneticsMutationsAndCareStats() {
         val puffle = Puffle(
             id = "puf-bluey-1",
             ownerId = "user-42",
@@ -46,7 +50,7 @@ class PuffleDataClassTest {
                 rareMutation = RareMutation.AURORA_SERAPH,
                 mutationPotential = 88L
             ),
-            stats = PuffleStats(
+            stats = PuffleCareStats(
                 hunger = 90L,
                 hygiene = 85L,
                 happiness = 95L,
@@ -63,11 +67,9 @@ class PuffleDataClassTest {
         assertEquals(3, puffle.mutations.totalMutationCount)
         assertEquals(90L, puffle.stats.wellbeingScore)
         assertEquals("Radiant", puffle.moodLabel)
-        assertFalse(puffle.assetModel.hasSideTriangles)
+        assertEquals(puffle.id, puffle.toPetRecord().id)
 
-        // Round-trip via PetRecord preserves genetics, mutations, and stats
-        val record: PetRecord = puffle.toPetRecord()
-        val restored: Puffle = record.toPuffle()
+        val restored = Puffle.fromPetRecord(puffle.toPetRecord())
         assertEquals(puffle.id, restored.id)
         assertEquals(puffle.name, restored.name)
         assertEquals(puffle.genetics.lineageType, restored.genetics.lineageType)
@@ -85,8 +87,8 @@ class PuffleDataClassTest {
     }
 
     @Test
-    fun puffleStatsApplyCareDeltaDecayAndLevelUpProperly() {
-        val initial = PuffleStats(
+    fun puffleCareStatsApplyCareDeltaDecayAndLevelUp() {
+        val initial = PuffleCareStats(
             hunger = 40L,
             hygiene = 50L,
             happiness = 30L,
@@ -97,44 +99,74 @@ class PuffleDataClassTest {
         assertTrue(initial.isBored)
         assertTrue(initial.isTired)
 
-        val fedAndLeveled = initial.applyCareDelta(
+        val cared = initial.applyCareDelta(
             hungerDelta = 35L,
             hygieneDelta = 10L,
             happinessDelta = 25L,
             energyDelta = 20L,
             xpGain = 45L
         )
-        assertEquals(75L, fedAndLeveled.hunger)
-        assertEquals(60L, fedAndLeveled.hygiene)
-        assertEquals(55L, fedAndLeveled.happiness)
-        assertEquals(45L, fedAndLeveled.energy)
-        assertEquals(3L, fedAndLeveled.level)
-        assertEquals(25L, fedAndLeveled.xp)
+        assertEquals(75L, cared.hunger)
+        assertEquals(60L, cared.hygiene)
+        assertEquals(55L, cared.happiness)
+        assertEquals(45L, cared.energy)
+        assertEquals(3L, cared.level)
+        assertEquals(25L, cared.xp)
 
-        val decayed = fedAndLeveled.withDecay(hungerDecay = 100L, hygieneDecay = 20L)
+        val decayed = cared.withDecay(hungerDecay = 100L, hygieneDecay = 20L)
         assertEquals(0L, decayed.hunger)
         assertEquals(40L, decayed.hygiene)
         assertTrue(decayed.isHungry)
     }
 
     @Test
-    fun puffleStateFromPetExposesStructuredPuffleInstance() {
+    fun puffleStateProjectsPetRecordIntoUiCareSnapshot() {
         val pet = PetRecord(
             id = "pet-sim-1",
             userId = "u1",
             name = "Mochi",
             speciesId = "shrine_kitsune_puffle",
-            physicalMutations = listOf(PhysicalMutation.SHRINE_PETALS.name),
-            rareMutationId = RareMutation.SAKURA_NEBULA.name,
-            abilities = listOf(PetAbility.SHRINE_BLESSING.name),
+            physicalMutations = listOf(PhysicalMutation.OCEAN_FINS.name),
+            rareMutationId = RareMutation.AURORA_SERAPH.name,
+            abilities = listOf(PetAbility.OCEAN_SURGE.name),
             hunger = 80L,
             hygiene = 70L,
             happiness = 90L
         )
         val state = PuffleState.fromPet(pet, hungerDecay = 10L)
-        assertEquals(70L, state.puffle.stats.hunger)
-        assertEquals(listOf(PhysicalMutation.SHRINE_PETALS), state.puffle.mutations.physicalMutations)
-        assertEquals(RareMutation.SAKURA_NEBULA, state.puffle.mutations.rareMutation)
-        assertEquals(listOf(PetAbility.SHRINE_BLESSING), state.puffle.genetics.inheritedAbilities)
+        assertEquals(70L, state.hunger)
+        assertEquals(pet.id, state.petId)
+        assertEquals(pet.name, state.name)
+        assertEquals(pet.speciesId, state.assetModel.speciesId)
+    }
+
+    @Test
+    fun trailStylesAndWardrobeCatalogStayInSync() {
+        assertTrue(TrailStyle.AURORA_STREAM.isUnlocked(0L))
+        assertFalse(TrailStyle.COMET.isUnlocked(199L))
+        assertTrue(TrailStyle.COMET.isUnlocked(200L))
+        val trailIds = TrailStyle.entries.map { it.wardrobeId }.toSet()
+        val catalogTrailIds = GameCatalog.wardrobeItems
+            .filter { it.slot.name == "TRAIL" }
+            .map { it.id }
+            .toSet()
+        assertEquals(trailIds, catalogTrailIds)
+    }
+
+    @Test
+    fun timedPowerUpsActivateAndExpireDeterministically() {
+        val magnet = TimedPowerUpState().activate(ArcadePowerUpType.COIN_MAGNET)
+        assertTrue(magnet.isMagnetActive)
+        assertEquals(12f, magnet.remainingSeconds(ArcadePowerUpType.COIN_MAGNET), 0.001f)
+
+        val half = magnet.tick(5f)
+        assertTrue(half.isMagnetActive)
+        assertEquals(7f, half.remainingSeconds(ArcadePowerUpType.COIN_MAGNET), 0.001f)
+
+        val speed = TimedPowerUpState().activate(ArcadePowerUpType.SPEED_SURGE)
+        assertTrue(speed.isSpeedBoosted)
+        assertEquals(1.45f, speed.speedMultiplier, 0.001f)
+        assertFalse(speed.tick(9f).isSpeedBoosted)
+        assertFalse(magnet.tick(13f).isMagnetActive)
     }
 }
