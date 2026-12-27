@@ -46,7 +46,7 @@ class PuffleDataClassTest {
                 inheritedAbilities = listOf(PetAbility.OCEAN_SURGE, PetAbility.COIN_MAGNET)
             ),
             mutations = PuffleMutations(
-                physicalMutations = listOf(PhysicalMutation.OCEAN_FINS, PhysicalMutation.CRYSTAL_WINGS),
+                physicalMutations = listOf(PhysicalMutation.STAR_HORNS, PhysicalMutation.CRYSTAL_WINGS),
                 rareMutation = RareMutation.AURORA_SERAPH,
                 mutationPotential = 88L
             ),
@@ -126,7 +126,7 @@ class PuffleDataClassTest {
             userId = "u1",
             name = "Mochi",
             speciesId = "frost_puffle",
-            physicalMutations = listOf(PhysicalMutation.OCEAN_FINS.name),
+            physicalMutations = listOf(PhysicalMutation.STAR_HORNS.name),
             rareMutationId = RareMutation.AURORA_SERAPH.name,
             abilities = listOf(PetAbility.OCEAN_SURGE.name),
             hunger = 80L,
