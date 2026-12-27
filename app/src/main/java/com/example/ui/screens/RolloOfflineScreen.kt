@@ -298,6 +298,7 @@ fun RolloOfflineScreen(modifier: Modifier = Modifier) {
                     WardrobeSlot.HAT -> existing.copy(equippedHatId = "")
                     WardrobeSlot.OUTFIT -> existing.copy(equippedOutfitId = "")
                     WardrobeSlot.ACCESSORY -> existing.copy(equippedAccessoryId = "")
+                    WardrobeSlot.TRAIL -> existing
                 }
             }
         }
