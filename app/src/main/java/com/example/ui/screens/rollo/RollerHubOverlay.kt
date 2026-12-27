@@ -86,11 +86,11 @@ import com.example.data.catalog.GameCatalog
 import com.example.data.model.ArcadePowerUpType
 import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
-import com.example.data.model.PuffleState
+import com.example.ui.model.PuffleState
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.SpecialEventType
 import com.example.data.model.TimedPowerUpState
-import com.example.data.model.TrailStyle
+import com.example.domain.TrailStyle
 import com.example.data.model.UserProfile
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.BurstStyle
