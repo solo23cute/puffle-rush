@@ -1,5 +1,7 @@
 package com.example.data.model
 
+import com.example.data.catalog.SpeciesSprites
+
 /**
  * Hereditary and appearance genes carried by a [Puffle], driving breeding and expression.
  */
@@ -42,7 +44,7 @@ data class PuffleMutations(
 /**
  * Live simulator care, vitality, and progression stats for a [Puffle].
  */
-data class PuffleStats(
+data class PuffleCareStats(
     val hunger: Long = 80L,
     val hygiene: Long = 80L,
     val happiness: Long = 85L,
@@ -63,7 +65,7 @@ data class PuffleStats(
         hygieneDecay: Long = 0L,
         happinessDecay: Long = 0L,
         energyDecay: Long = 0L
-    ): PuffleStats = copy(
+    ): PuffleCareStats = copy(
         hunger = (hunger - hungerDecay).coerceIn(0L, 100L),
         hygiene = (hygiene - hygieneDecay).coerceIn(0L, 100L),
         happiness = (happiness - happinessDecay).coerceIn(0L, 100L),
@@ -76,7 +78,7 @@ data class PuffleStats(
         happinessDelta: Long = 0L,
         energyDelta: Long = 0L,
         xpGain: Long = 0L
-    ): PuffleStats {
+    ): PuffleCareStats {
         val totalXp = (xp + xpGain).coerceAtLeast(0L)
         val levelUps = totalXp / 100L
         return copy(
@@ -101,8 +103,8 @@ data class Puffle(
     val speciesId: String = "blue_sprite_puffle",
     val genetics: PuffleGenetics = PuffleGenetics(),
     val mutations: PuffleMutations = PuffleMutations(),
-    val stats: PuffleStats = PuffleStats(),
-    val assetModel: PuffleAssetModel = PuffleAssetModel.forSpecies(speciesId),
+    val stats: PuffleCareStats = PuffleCareStats(),
+    val assetModel: PuffleAssetModel = SpeciesSprites.forSpecies(speciesId),
     val equippedHatId: String = "",
     val equippedOutfitId: String = "",
     val equippedAccessoryId: String = "",
@@ -119,7 +121,7 @@ data class Puffle(
             else -> "Needs Care"
         }
 
-    fun withStats(updatedStats: PuffleStats): Puffle = copy(stats = updatedStats)
+    fun withStats(updatedStats: PuffleCareStats): Puffle = copy(stats = updatedStats)
 
     fun toPetRecord(): PetRecord = PetRecord(
         id = id,
@@ -161,7 +163,7 @@ data class Puffle(
             happinessDecay: Long = 0L,
             energyDecay: Long = 0L
         ): Puffle {
-            val baseStats = PuffleStats(
+            val baseStats = PuffleCareStats(
                 hunger = pet.hunger,
                 hygiene = pet.hygiene,
                 happiness = pet.happiness,
@@ -200,7 +202,7 @@ data class Puffle(
                     mutationPotential = pet.mutationPotential
                 ),
                 stats = baseStats,
-                assetModel = PuffleAssetModel.forPet(pet),
+                assetModel = SpeciesSprites.forPet(pet),
                 equippedHatId = pet.equippedHatId,
                 equippedOutfitId = pet.equippedOutfitId,
                 equippedAccessoryId = pet.equippedAccessoryId,
