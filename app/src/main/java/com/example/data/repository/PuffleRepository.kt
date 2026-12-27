@@ -9,9 +9,7 @@ import com.example.data.model.EggType
 import com.example.data.model.PetRecord
 import com.example.data.model.UserProfile
 import com.example.domain.GeneticsEngine
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -27,7 +25,7 @@ import kotlinx.coroutines.tasks.await
 
 class PuffleRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
