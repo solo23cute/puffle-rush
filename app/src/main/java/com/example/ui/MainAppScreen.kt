@@ -474,6 +474,7 @@ fun MainAppScreen(
                                                     WardrobeSlot.HAT -> viewModel.updatePetStyle(pet, equippedHatId = "")
                                                     WardrobeSlot.OUTFIT -> viewModel.updatePetStyle(pet, equippedOutfitId = "")
                                                     WardrobeSlot.ACCESSORY -> viewModel.updatePetStyle(pet, equippedAccessoryId = "")
+                                                    WardrobeSlot.TRAIL -> Unit
                                                 }
                                             },
                                             onCustomizeAppearance = { pet, name, tintHex, fin, eye, anim, lore ->

@@ -98,7 +98,7 @@ import com.example.data.model.PowerJuice
 import com.example.ui.model.PuffleState
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.TimedPowerUpState
-import com.example.data.model.TrailStyle
+import com.example.domain.TrailStyle
 import com.example.data.model.UserProfile
 import com.example.data.catalog.CreatureTraits
 import com.example.domain.GeneticsEngine

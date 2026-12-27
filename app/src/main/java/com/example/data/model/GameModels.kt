@@ -105,7 +105,10 @@ enum class PetAbility(val label: String, val geneCode: String, val rollyEffect: 
     GRAVITY_GLIDE("Aero Glide", "ABL_GLIDE", "Hold jump to glide gracefully across wide gaps"),
     LUCKY_CHARM("Lucky Charm", "ABL_LUCKY", "Every coin and gem is worth 50% more in Rollo Rush"),
     AIR_ACE("Air Ace", "ABL_AIR", "Jumps 15% higher for big air and long crest launches"),
-    HASTE_PAWS("Haste Paws", "ABL_HASTE", "Rolls 8% faster from the very first meter");
+    HASTE_PAWS("Haste Paws", "ABL_HASTE", "Rolls 8% faster from the very first meter"),
+    OCEAN_SURGE("Ocean Surge", "ABL_OCEAN", "Carries the Puffle safely over deep-water hazards"),
+    PORTAL_WARP("Portal Warp", "ABL_PORTAL", "Extends portal-event rewards and route transitions"),
+    PHOENIX_REBOUND("Phoenix Rebound", "ABL_PHOENIX", "Grants one emergency recovery after a fall");
 
     companion object {
         fun fromRaw(raw: String?): PetAbility? =

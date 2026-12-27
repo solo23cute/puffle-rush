@@ -41,7 +41,7 @@ import com.example.data.model.ArcadePowerUpType
 import com.example.data.model.PetRecord
 import com.example.data.model.PowerJuice
 import com.example.data.model.TimedPowerUpState
-import com.example.data.model.TrailStyle
+import com.example.domain.TrailStyle
 import com.example.domain.GeneticsEngine
 import com.example.ui.theme.CoralPop
 import com.example.ui.theme.CyanPulse

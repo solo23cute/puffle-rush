@@ -37,7 +37,8 @@ data class SpeciesDefinition(
 enum class WardrobeSlot(val label: String) {
     HAT("Hats"),
     OUTFIT("Outfits"),
-    ACCESSORY("Gear")
+    ACCESSORY("Gear"),
+    TRAIL("Trails")
 }
 
 data class WardrobeItem(
@@ -1061,7 +1062,16 @@ object GameCatalog {
         WardrobeItem("acc_shades", "Pixel Shades", WardrobeSlot.ACCESSORY, 140L, "#09090B", "#22D3EE", "Deal-with-it neon arcade shades"),
         WardrobeItem("acc_bell", "Golden Jingle", WardrobeSlot.ACCESSORY, 160L, "#F59E0B", "#FEF3C7", "Lucky chime collar bell"),
         WardrobeItem("acc_jetpack", "Sprite Thruster", WardrobeSlot.ACCESSORY, 360L, "#64748B", "#FB7185", "Mini twin rocket pack"),
-        WardrobeItem("acc_orbit", "Orbiting Stars", WardrobeSlot.ACCESSORY, 420L, "#FDE047", "#A855F7", "Three tiny moons orbiting your pet")
+        WardrobeItem("acc_orbit", "Orbiting Stars", WardrobeSlot.ACCESSORY, 420L, "#FDE047", "#A855F7", "Three tiny moons orbiting your pet"),
+
+        WardrobeItem("trail_aurora_stream", "Aurora Stream", WardrobeSlot.TRAIL, 0L, "#A7F3D0", "#C4B5FD", "A flowing aurora ribbon with soft shifting colors"),
+        WardrobeItem("trail_spectrum", "Spectrum", WardrobeSlot.TRAIL, 0L, "#FB7185", "#A855F7", "A bright rainbow ribbon for every realm"),
+        WardrobeItem("trail_comet", "Comet", WardrobeSlot.TRAIL, 100L, "#FEF9C3", "#F59E0B", "A warm comet tail with golden sparks"),
+        WardrobeItem("trail_frost", "Frost", WardrobeSlot.TRAIL, 150L, "#F0F9FF", "#38BDF8", "A cool icy ribbon with frosted shimmer"),
+        WardrobeItem("trail_ember", "Ember", WardrobeSlot.TRAIL, 200L, "#FEF08A", "#F43F5E", "A fiery trail with ember glow"),
+        WardrobeItem("trail_sakura", "Sakura", WardrobeSlot.TRAIL, 250L, "#FCE7F3", "#C084FC", "Soft pink petals swirl behind your Puffle"),
+        WardrobeItem("trail_toxic", "Toxic", WardrobeSlot.TRAIL, 300L, "#ECFCCB", "#0D9488", "A neon green trail with a toxic glow"),
+        WardrobeItem("trail_cosmic", "Cosmic", WardrobeSlot.TRAIL, 400L, "#EDE9FE", "#4338CA", "A cosmic ribbon dusted with starlight")
     )
 
     private val wardrobeMap = wardrobeItems.associateBy { it.id }
