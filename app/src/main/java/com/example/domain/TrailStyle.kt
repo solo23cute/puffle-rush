@@ -12,6 +12,14 @@ enum class TrailStyle(
     val coinCost: Long,
     val wardrobeId: String
 ) {
+    AURORA_STREAM(
+        "Aurora Stream",
+        listOf("#A7F3D0", "#67E8F9", "#C4B5FD", "#F0ABFC"),
+        unlockDistanceMeters = 0L,
+        description = "A flowing aurora ribbon with soft shifting colors.",
+        coinCost = 0L,
+        wardrobeId = "trail_aurora_stream"
+    ),
     SPECTRUM(
         "Spectrum",
         listOf("#FB7185", "#FACC15", "#34D399", "#22D3EE", "#A855F7"),
