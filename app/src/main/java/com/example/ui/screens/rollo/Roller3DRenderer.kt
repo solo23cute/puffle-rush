@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import com.example.data.model.PetRecord
-import com.example.data.model.PuffleAssetModel
+import com.example.data.catalog.SpeciesSprites
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.SpecialEventType
 import com.example.domain.TrailStyle
@@ -123,7 +123,7 @@ fun Roller3DCanvas(
 ) {
     // framePulse read ensures smooth 60fps recomposition of the Canvas
     val tick = framePulse
-    val assetModel = PuffleAssetModel.forPet(activePet)
+    val assetModel = SpeciesSprites.forPet(activePet)
     val palette = RollerBiomePalette.forLevel(level, world.activeEvent)
 
     Canvas(modifier = modifier) {
