@@ -201,6 +201,9 @@ object PuffleStatSystem {
             PetAbility.LUCKY_CHARM -> Bonus(luck = 12, coinBonus = 6)
             PetAbility.AIR_ACE -> Bonus(jump = 10)
             PetAbility.HASTE_PAWS -> Bonus(speed = 8)
+            PetAbility.OCEAN_SURGE -> Bonus(glideTime = 6, defense = 6)
+            PetAbility.PORTAL_WARP -> Bonus(luck = 6, xpBonus = 6)
+            PetAbility.PHOENIX_REBOUND -> Bonus(defense = 8, energy = 6)
         }
     }
 
