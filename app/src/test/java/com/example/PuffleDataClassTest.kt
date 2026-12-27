@@ -125,7 +125,7 @@ class PuffleDataClassTest {
             id = "pet-sim-1",
             userId = "u1",
             name = "Mochi",
-            speciesId = "shrine_kitsune_puffle",
+            speciesId = "frost_puffle",
             physicalMutations = listOf(PhysicalMutation.OCEAN_FINS.name),
             rareMutationId = RareMutation.AURORA_SERAPH.name,
             abilities = listOf(PetAbility.OCEAN_SURGE.name),
