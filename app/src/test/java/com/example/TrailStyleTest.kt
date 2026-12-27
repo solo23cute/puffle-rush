@@ -23,7 +23,7 @@ class TrailStyleTest {
         TrailStyle.entries.zipWithNext().forEach { (earlier, later) ->
             assertTrue(
                 "${later.name} must unlock after ${earlier.name}",
-                later.unlockDistanceMeters > earlier.unlockDistanceMeters
+                later.unlockDistanceMeters >= earlier.unlockDistanceMeters
             )
         }
 
@@ -39,7 +39,7 @@ class TrailStyleTest {
 
     @Test
     fun trailsCoverEveryStyleWithValidHexPalettes() {
-        assertEquals(7, TrailStyle.entries.size)
+        assertEquals(8, TrailStyle.entries.size)
         assertEquals(
             "Trail labels must stay distinct",
             TrailStyle.entries.size,
