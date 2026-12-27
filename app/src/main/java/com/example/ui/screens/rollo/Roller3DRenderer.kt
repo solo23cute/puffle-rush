@@ -19,7 +19,7 @@ import com.example.data.model.PetRecord
 import com.example.data.model.PuffleAssetModel
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.SpecialEventType
-import com.example.data.model.TrailStyle
+import com.example.domain.TrailStyle
 import com.example.domain.GeneticsEngine
 import kotlin.math.PI
 import kotlin.math.abs
