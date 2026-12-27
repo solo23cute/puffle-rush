@@ -33,14 +33,19 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # Avoid the obsolete `tools` package, which sdkmanager no longer provides.
           packages: platform-tools
 
       - name: Install Android SDK platform and build tools
+        shell: bash
         run: |
-          set -euo pipefail
+          set -eu
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+          # sdkmanager exits after accepting all available licenses; with pipefail,
+          # the upstream yes process can report SIGPIPE even when sdkmanager succeeds.
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager --list_installed
 
       - name: Create temporary debug keystore
         run: |
