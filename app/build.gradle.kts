@@ -10,7 +10,8 @@ plugins {
 
 android {
   namespace = "com.example"
-  // Use the stable Android 36 platform; extension level 1 is not available on hosted runners.\n  compileSdk = 36
+  // Use the stable Android 36 platform; extension level 1 is not available on hosted runners.
+  compileSdk = 36
 
   defaultConfig {
     applicationId = "com.aistudio.pufflerush.vqxmzk"
