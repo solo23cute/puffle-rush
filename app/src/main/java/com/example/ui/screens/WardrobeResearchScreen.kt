@@ -64,7 +64,7 @@ import com.example.data.model.AnimationStyle
 import com.example.data.model.EyeStyle
 import com.example.data.model.FinishStyle
 import com.example.data.model.PetRecord
-import com.example.data.model.TrailStyle
+import com.example.domain.TrailStyle
 import com.example.data.model.UserProfile
 import com.example.domain.GeneticsEngine
 import com.example.ui.components.BurstStyle
