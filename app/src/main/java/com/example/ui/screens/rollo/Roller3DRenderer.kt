@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import com.example.data.model.PetRecord
 import com.example.data.catalog.SpeciesSprites
+import com.example.data.model.PuffleAssetModel
 import com.example.data.model.SanctuaryLevel
 import com.example.data.model.SpecialEventType
 import com.example.domain.TrailStyle
