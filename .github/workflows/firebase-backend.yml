@@ -60,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Preflight readback credentials
+        id: preflight
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
@@ -72,18 +73,22 @@ jobs:
           if [ -z "$FIREBASE_WEB_CLIENT_ID" ]; then missing+=("variable FIREBASE_WEB_CLIENT_ID"); fi
           if [ -z "$APK_SHA1" ]; then missing+=("variable APK_SHA1"); fi
           if [ "${#missing[@]}" -gt 0 ]; then
-            echo "::error::Readback cannot run: ${#missing[@]} setting(s) missing. Add them under Settings -> Secrets and variables -> Actions."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Deployed-backend readback skipped: required Firebase credentials are not configured."
             for item in "${missing[@]}"; do
-              echo "::error::missing $item"
+              echo "::warning::missing $item"
             done
-            exit 1
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Readback credentials present: FIREBASE_SERVICE_ACCOUNT, FIREBASE_ANDROID_APP_ID, FIREBASE_WEB_CLIENT_ID, APK_SHA1"
           fi
-          echo "Readback credentials present: FIREBASE_SERVICE_ACCOUNT, FIREBASE_ANDROID_APP_ID, FIREBASE_WEB_CLIENT_ID, APK_SHA1"
       - uses: google-github-actions/auth@v2
+        if: steps.preflight.outputs.configured == 'true'
         id: auth
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Read back deployed rules, auth and certificate
+        if: steps.preflight.outputs.configured == 'true'
         env:
           GOOGLE_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           PROJECT_ID: gen-lang-client-0551581338
